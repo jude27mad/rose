@@ -567,18 +567,186 @@ window.addEventListener('keydown',e=>{
  else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();jump(t+(e.key==='ArrowRight'?1:-1))}
  else if(e.key==='Escape'){view=null;requestDraw()}
 });
-cv.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('Graphics paused. Reload to play the rose again.')});
-cv.addEventListener('webglcontextrestored',()=>location.reload());
+// Software rendering for browsers that cannot create a WebGL 2 context.
+// Reuse the same 3D mesh, UVs, camera, animation clock and gestures.
+function softwareRenderer(){
+ const canvas=document.createElement('canvas');
+ canvas.setAttribute('aria-hidden','true');
+ canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
+ cv.after(canvas);
+ cv.style.opacity='0';
+ const ctx=canvas.getContext('2d',{alpha:false});
+ const tex=document.createElement('canvas');
+ tex.width=4096;tex.height=1024;
+ const p=tex.getContext('2d',{willReadFrequently:true});
+ const levels=[];
+ for(let block=0;block<4;block++){
+   p.drawImage(masks[block],0,0);
+   for(let level=0;level<8;level++){
+     const w=4096>>level,h=1024>>level;
+     if(level)p.drawImage(tex,0,0,w*2,h*2,0,0,w,h);
+     const rgba=p.getImageData(0,0,w,h).data;
+     const mono=levels[level] || (levels[level]=new Uint8Array(w*w));
+     for(let i=0;i<w*h;i++)mono[block*w*h+i]=rgba[i*4];
+   }
+ }
+ tex.width=tex.height=1;
+ const V=model.verts;
+ let width=0,height=0,buffer,depth,sky,rgba;
+ const x=new Float64Array(8),y=new Float64Array(8),z=new Float64Array(8);
+ const u=new Float64Array(8),v=new Float64Array(8);
+ let R,G,B,base,contrast,air,midU,midV,radiusU,radiusV;
+ let resize=true;
+ window.addEventListener('resize',()=>{resize=true;requestDraw()});
+ function size(){
+   const w=cv.clientWidth||innerWidth,h=cv.clientHeight||innerHeight;
+   const dpr=min(devicePixelRatio||1,2,sqrt(860000/(w*h)));
+   width=canvas.width=max(1,Math.round(w*dpr));
+   height=canvas.height=max(1,Math.round(h*dpr));
+   buffer=ctx.createImageData(width,height);rgba=buffer.data;
+   depth=new Float32Array(width*height);sky=new Uint8ClampedArray(rgba.length);
+   for(let j=0,n=0;j<height;j++){
+    const dy=(j-height*.5)/width+.19;
+    for(let i=0;i<width;i++,n+=4){
+      const dx=i/width-.5, glow=exp(-5*(dx*dx+dy*dy));
+      sky[n]=2+12*glow;sky[n+1]=1+3*glow;sky[n+2]=4+8*glow;sky[n+3]=255;
+    }
+   }
+   resize=false;
+ }
+ // Scan convert each triangle with a depth buffer and prefiltered type.
+ function draw(a,b,c){
+   if(z[a]<=0||z[b]<=0||z[c]<=0)return;
+   const ax=x[a],ay=y[a],bx=x[b]-ax,by=y[b]-ay,cx=x[c]-ax,cy=y[c]-ay;
+   const area=bx*cy-cx*by;
+   if(abs(area)<.025)return;
+   let x0=max(0,Math.ceil(min(ax,x[b],x[c]))),x1=min(width-1,Math.floor(max(ax,x[b],x[c])));
+   let y0=max(0,Math.ceil(min(ay,y[b],y[c]))),y1=min(height-1,Math.floor(max(ay,y[b],y[c])));
+   if(x0>x1||y0>y1)return;
+   const ibx=cy/area,iby=-cx/area,icx=-by/area,icy=bx/area;
+   const bu=u[b]-u[a],cu=u[c]-u[a],bv=v[b]-v[a],cvv=v[c]-v[a];
+   const dd=max(abs(bu*ibx+cu*icx),abs(bu*iby+cu*icy),abs(bv*ibx+cvv*icx),abs(bv*iby+cvv*icy));
+   const lod=min(7,max(0,Math.floor(Math.log2(dd+.001)+.24)));
+   const tile=levels[lod],stride=4096>>lod,step=1/(1<<lod);
+   const tx=u[a],ty=v[a],za=z[a],bz=z[b]-za,cz=z[c]-za;
+   for(let j=y0;j<=y1;j++){
+     let b1=(x0-ax)*ibx+(j-ay)*iby,c1=(x0-ax)*icx+(j-ay)*icy;
+     let n=j*width+x0;
+     for(let i=x0;i<=x1;i++,n++,b1+=ibx,c1+=icx){
+       if(b1<0||c1<0||b1+c1>1)continue;
+       const inv=za+bz*b1+cz*c1;
+       if(inv<=depth[n]&&!air)continue;
+       const sx=tx+bu*b1+cu*c1,sy=ty+bv*b1+cvv*c1;
+       let ink=0;
+       if(abs(sx-midU)<=radiusU&&abs(sy-midV)<=radiusV){
+         const px=sx*step-.5,py=sy*step-.5;
+         const ix=px|0,iy=py|0,f=px-ix,g=py-iy,k=iy*stride+ix;
+         ink=((1-f)*tile[k]+f*tile[k+1])*(1-g)+((1-f)*tile[k+stride]+f*tile[k+stride+1])*g;
+       }
+       const lum=base+contrast*ink,ptr=n*4;
+       if(air){
+         rgba[ptr]+=lum*R;rgba[ptr+1]+=lum*G;rgba[ptr+2]+=lum*B;
+       }else{
+         depth[n]=inv;
+         rgba[ptr]=lum*R+7;rgba[ptr+1]=lum*G+2;rgba[ptr+2]=lum*B+6;
+       }
+     }
+   }
+ }
+ function noise(s){s=s*.1031%1;s*=s+33.33;return (s*s*2)%1}
+ return ()=>{
+   if(resize)size();
+   depth.fill(0);rgba.set(sky);
+   const cam=view||camera(t),{right,up,dir}=basis(cam);
+   const frameWidth=cam[3]*max(1,width/height*1.23),d=cam[3]*1.48,lens=width*d/frameWidth;
+   const now=t+.31*(1-smooth(t/3.6)),soft=smooth((frameWidth-.68)/3.92);
+   const close=frameWidth<2.4;
+   // Draw all landed phrases before the remaining airborne ones.
+   for(let pass=0;pass<(now<4.4?2:1);pass++){
+     for(let m=V.length-160;m>=0;m-=160){
+       const kind=V[m+3],green=kind<0,land=V[m+7];
+       if((land>now)!==(pass===1))continue;
+       const open=smooth((now-5.37+max(0,kind))/2.65);
+       let fly=0,light=1,ox=0,oy=0,oz=0,sz=0;
+       if(pass){
+         const seed=V[m+14],s=noise(seed*1087.27),h=noise(seed*77.22),zz=noise(seed*2918.77);
+         const f=1-(land-now)/(.78+1.48*zz),near=h**44;
+         if(f<0||(near<.032&&f<.14))continue;
+         const travel=(1-f)**2,angle=2*PI*s+travel*(.48+zz*.68),spread=.15+3.7*travel;
+         ox=sin(angle)*spread*(2.3+h*3.6);oy=cos(angle)*spread*(2.2+zz*3.3);
+         oz=(zz-.39)*5.3+near*2.1;
+         fly=1-smooth((f-.59)/.41);
+         light=mix(1,(.033+.32*zz*zz+.79*near)*smooth((f-.05)/.44),fly);
+         sz=(.013+.021*zz+.145*near)*(.78+.28*h);
+       }
+       const stride=close&&fly===0?2:6;
+       let left=width,top=height,rightmost=0,bottom=0;
+       midU=V[m+8]*4096;midV=V[m+9]*4096;radiusU=V[m+10]*2048;radiusV=V[m+11]*2048;
+       for(let col=0;col<=6;col+=stride)for(let j=col;j<=col+1;j++){
+         const k=m+20*j;
+         const X=mix(V[k+4],V[k],open)-cam[0],Y=mix(V[k+5],V[k+1],open)-cam[1],Z=mix(V[k+6],V[k+2],open)-cam[2];
+         let sx=X*right[0]+Y*right[1]+Z*right[2],sy=X*up[0]+Y*up[1]+Z*up[2],szEye=X*dir[0]+Y*dir[1]+Z*dir[2];
+         if(fly>0){
+           sx=mix(sx,ox+.31*sx+sz*V[k+12]*V[k+15],fly);
+           sy=mix(sy,oy+.53*sy-sz*V[k+13],fly);
+           szEye=mix(szEye,oz+.20*szEye,fly);
+         }
+         z[j]=d-szEye>.032?1/(d-szEye):0;
+         x[j]=width*.5+sx*lens*z[j];y[j]=height*.5-sy*lens*z[j];
+         u[j]=midU+2*radiusU*V[k+12];v[j]=midV+2*radiusV*V[k+13];
+         left=min(left,x[j]);rightmost=max(rightmost,x[j]);top=min(top,y[j]);bottom=max(bottom,y[j]);
+       }
+       if(rightmost<=0||left>=width||bottom<=0||top>=height)continue;
+       const dx=x[6]-x[0],dy=y[6]-y[0],ex=x[1]-x[0],ey=y[1]-y[0];
+       const a=lens*(z[6]-z[0])/max(.0001,z[0]),b=lens*(z[1]-z[0])/max(.0001,z[0]);
+       const nx=ey*a-dy*b,ny=ex*a-dx*b,nz=ex*dy-ey*dx;
+       const scale=(nz<0?-1:1)/sqrt(nx*nx+ny*ny+nz*nz+.00001);
+       const diffuse=(-.43*nx+.76*ny+.58*nz)*scale;
+       const lit=.81+.30*diffuse+.29*(1-nz*scale)**2;
+       air=fly>.01;
+       R=light*mix(lit*V[m+16],green?.47:1,fly);
+       G=light*mix(lit*V[m+17],green?1:.50,fly);
+       B=light*mix(lit*V[m+18],green?.72:.77,fly);
+       base=(1-fly)*255*(.085+.16*soft+.125*V[m+19])*(.1+.9*soft)*(green?.7:1);
+       contrast=mix(1.28+.19*soft,1.3,fly);
+       for(let j=0;j<6;j+=stride){
+         draw(j,j+stride,j+1);draw(j+1,j+stride,j+stride+1);
+       }
+     }
+   }
+   ctx.putImageData(buffer,0,0);
+ };
+}
+
+let usingSoftware=false;
+function useSoftware(){
+ if(usingSoftware)return;
+ usingSoftware=true;
+ paint=softwareRenderer();
+ paint();
+}
+cv.addEventListener('webglcontextlost',e=>{
+ e.preventDefault();
+ if(!ready||usingSoftware)return;
+ try{useSoftware();requestDraw()}catch{fail('Reload to restart the animation.')}
+});
 async function init(){
  await Promise.all(masks.map(image=>image.decode()));
- let gl=cv.getContext('webgl2',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false});
- if(!gl){fail('Open this file in a browser with WebGL 2 to rotate and zoom into the rose.');return}
  model=createRose(atlasMetrics);model.launch.sort((a,b)=>a-b);
- paint=setup(gl,model);ready=true;
- paint();
- if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL initialization failed');
+ try{
+   const gl=cv.getContext('webgl2',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false});
+   if(gl){
+     paint=setup(gl,model);
+     paint();
+     if(gl.getError()!==gl.NO_ERROR)throw Error('Graphics initialization failed');
+   }else useSoftware();
+ }catch(err){
+   if(usingSoftware)throw err;
+   useSoftware();
+ }
+ ready=true;
  $('#poster').hidden=true;$('footer').hidden=false;
  if(matchMedia('(pointer:fine)').matches)$('#hint').textContent='Drag to rotate　·　Scroll to zoom　·　Shift + drag to pan';
  play(playing);
 }
-init().catch(err=>{console.error(err);fail('The 3D view could not start here. Open this file in a browser with WebGL 2.')});
+init().catch(err=>{console.error(err);fail('The rose could not load. Check your connection and reload the page.')});
