@@ -328,8 +328,12 @@ const phrases=[
   ["Greenlandic", "Asavakkit"]
 ]
 ;
-const mask=new Image();
-mask.src='./assets/lettering.png';
+// Load the lettering in separate strips and upload each at its original offset.
+const masks=Array.from({length:4},(_,i)=>{
+ const image=new Image();
+ image.src='./assets/lettering-'+i+'.png';
+ return image;
+});
 const $=x=>document.querySelector(x);
 const cv=$('#rose'),track=$('#track'),seek=$('#seek'),dur=22.2;
 const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -375,7 +379,7 @@ function setup(gl,model){
  const tmp=document.createElement('canvas');tmp.width=size;tmp.height=strip;
  const pen=tmp.getContext('2d',{willReadFrequently:true}),pixels=new Uint8Array(size*strip);
  for(let y=0;y<size;y+=strip){
-   pen.drawImage(mask,0,y,size,strip,0,0,size,strip);
+   pen.drawImage(masks[Math.floor(y/1024)],0,y%1024,size,strip,0,0,size,strip);
    const chunk=pen.getImageData(0,0,size,strip).data;
    for(let n=0;n<pixels.length;n++)pixels[n]=chunk[n*4];
    gl.texSubImage2D(gl.TEXTURE_2D,0,0,y,size,strip,gl.RED,gl.UNSIGNED_BYTE,pixels);
@@ -566,7 +570,7 @@ window.addEventListener('keydown',e=>{
 cv.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('Graphics paused. Reload to play the rose again.')});
 cv.addEventListener('webglcontextrestored',()=>location.reload());
 async function init(){
- await mask.decode();
+ await Promise.all(masks.map(image=>image.decode()));
  let gl=cv.getContext('webgl2',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false});
  if(!gl){fail('Open this file in a browser with WebGL 2 to rotate and zoom into the rose.');return}
  model=createRose(atlasMetrics);model.launch.sort((a,b)=>a-b);
