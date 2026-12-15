@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#060207">
+<title>A Rose in 117 Languages</title>
+<meta name="description" content="Watch 22,186 repetitions of “I love you” in 117 languages come together as a 3D rose. Drag to turn it and zoom in to read the petals.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="A Rose in 117 Languages">
+<meta property="og:description" content="22,186 messages of love bloom into a rose. Turn it and zoom in to read the petals.">
+<meta property="og:url" content="https://jude27mad.github.io/rose/">
+<meta property="og:image" content="https://jude27mad.github.io/rose/assets/rose.jpg">
+<meta property="og:image:alt" content="A pink rose made from thousands of expressions of love.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="./assets/rose.svg">
+<link rel="preload" href="./assets/lettering.png" as="image" fetchpriority="high">
+<style>
+:root {color-scheme:dark;background:#040206;color:#fff4f7;font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-tap-highlight-color: transparent;user-select:none;-webkit-user-select:none}
+*{box-sizing:border-box}
+body {margin:0;overflow:hidden}
+main,#rose,#poster {position:fixed;inset:0;width:100%;height:100%}
+#poster{object-fit:contain;z-index:-1}
+#rose {display:block;outline:0;cursor:grab;touch-action:none}
+#rose:active{cursor:grabbing}
+header {position:absolute;left:0;top:0;width:100%;padding:calc(env(safe-area-inset-top) + clamp(19px,4.6vh,56px)) 0 26px;display:flex;align-items:center;justify-content:center;gap:16px;pointer-events:none;color:#ffe8efdb;background:linear-gradient(to bottom,rgba(5,1,6,.91) 0%,rgba(5,1,6,.68) 62%,transparent);font-variant-numeric:tabular-nums;font-size:11px;letter-spacing:.14em;text-shadow:0 1px 12px #140106;text-transform:uppercase}
+header b{font-weight:500;letter-spacing:.07em;font-size:12px;color:white}
+header svg{color:#ffa2bb;width:10px;height:16px}
+footer::before {content:"";position:absolute;left:50%;transform:translateX(-50%);top:-40px;width:100vw;bottom:calc(-50px - env(safe-area-inset-bottom));z-index:-1;pointer-events:none;background:linear-gradient(transparent,#050206c9 40%,#050206eb)}
+footer {position:absolute;bottom:calc(env(safe-area-inset-bottom) + clamp(14px,3.8vh,42px));left:50%;transform:translateX(-50%);width:min(510px,calc(100% - 32px));text-align:center;transition:opacity .28s}
+#hint {font-size:12px;letter-spacing:.04em;margin-bottom:15px;color:#ffedf4bd;filter:drop-shadow(0 1px 4px #030105)}
+nav {margin:0 auto;padding:4px 6px;display:flex;align-items:center;gap:1px;border-radius:42px;border:1px solid #ffd0e124;background:#100c13b8;-webkit-backdrop-filter:blur(15px);backdrop-filter:blur(15px);box-shadow:0 8px 44px #0005}
+button{display:grid;background:none;color:inherit;padding:0;place-items:center;border:0;width:42px;height:42px;flex:none;border-radius:50%;cursor:pointer}
+button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#toggle{color:#29111c;background:#ffcee0;width:38px;height:38px;margin:0 2px 0 0}
+#toggle svg{fill:currentColor;stroke:none;width:17px}
+button:focus-visible, input:focus-visible{outline:2px solid #f4abc6;outline-offset:2px}
+@media(hover:hover){button:hover{background-color:#fff2}#toggle:hover{background:#ffecf1}}
+button:active{transform:scale(.94)}
+#seek {margin:0 9px;width:50px;flex:1;min-width:28px;height:36px;cursor:pointer;appearance:none;-webkit-appearance:none;background:linear-gradient(90deg,#ffd2e0 var(--pct,0%),#fff3 var(--pct,0%)) no-repeat center / 100% 3px;accent-color:#ffcbdc;touch-action:none}
+#seek::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:10px;height:10px;border-radius:50%;background:#ffe2ec}
+#seek::-moz-range-thumb{width:10px;height:10px;border:0;border-radius:50%;background:#ffe2ec}
+time{font-size:12px;font-variant-numeric:tabular-nums;color:#fff9fa;letter-spacing:.03em;margin:0 3px}
+#status {position:fixed;top:0;left:0;width:100%;text-align:center;padding:18px;background:#130a11;font-size:14px;line-height:1.4}
+[hidden]{display:none!important}
+@media(max-width:380px){button{width:36px}#seek{margin:0 5px}header{gap:10px;font-size:10px}}
+@media(max-height:530px){header{padding:14px 0}footer{bottom:max(8px,env(safe-area-inset-bottom));width:min(440px,calc(100% - 32px))}#hint{display:none}nav{padding:2px 4px}button{height:36px}}
+</style>
+</head>
+<body>
+<main aria-label="A Rose in 117 Languages">
+<img id="poster" src="./assets/rose.jpg" alt="A pink rose made of thousands of lines of text on a dark background">
+<canvas id="rose" aria-label="A 3D rose made of 22,186 expressions of love. Drag to rotate, pinch or scroll to zoom, and use two fingers or Shift and drag to pan."></canvas>
+<header><span><b id="quantity">22,186</b> phrases</span><svg viewBox="0 0 16 24" aria-hidden="true"><path fill="currentColor" d="M8 0Q8 12 16 12Q8 12 8 24Q8 12 0 12Q8 12 8 0Z"/></svg><span><b>117</b> languages</span></header>
+<footer hidden>
+<div id="hint">Drag to rotate　·　Pinch to zoom</div>
+<nav aria-label="Playback controls">
+<button id="toggle" title="Pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="playIcon" d="M5 4h5v16H5z M14 4h5v16h-5z"/></svg></button>
+<button id="restart" title="Replay from the beginning" aria-label="Replay from the beginning"><svg viewBox="0 0 24 24"><path d="M4 3v6h6M4.1 9a8.65 8.65 0 1 1-.05 6"/></svg></button>
+<input id="seek" aria-label="Animation time" type="range" min="0" max="22.2" step=".01" value="0">
+<time id="clock">0:00</time>
+<button id="fit" title="Reset camera" aria-label="Reset camera"><svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/><circle cx="12" cy="12" r="3.25"/></svg></button>
+<button id="sound" title="Turn sound on" aria-label="Turn sound on"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="wave" d="m16.5 9.5 5 5m0-5-5 5"/></svg></button>
+</nav>
+</footer>
+<p id="status" hidden></p>
+<noscript><div style="position:fixed;bottom:5%;width:100%;text-align:center">Enable JavaScript to see the rose bloom.</div></noscript>
+</main>
+<audio id="track" preload="metadata" src="./assets/music.mp3"></audio>
+<script src="./rose.js"></script>
+</body>
+</html>
