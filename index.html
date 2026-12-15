@@ -10,8 +10,8 @@
 <meta property="og:title" content="A Rose in 117 Languages">
 <meta property="og:description" content="22,186 messages of love bloom into a rose. Turn it and zoom in to read the petals.">
 <meta property="og:url" content="https://jude27mad.github.io/rose/">
-<meta property="og:image" content="https://jude27mad.github.io/rose/assets/rose.jpg">
-<meta property="og:image:alt" content="A pink rose made from thousands of expressions of love.">
+<meta property="og:image" content="https://jude27mad.github.io/rose/assets/rose.jpg?v=3">
+<meta property="og:image:alt" content="A crimson rose made from thousands of expressions of love.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="./assets/rose.svg">
 <link rel="preload" href="./assets/lettering-0.png" as="image" fetchpriority="high">
@@ -26,6 +26,7 @@ main,#rose,#poster {position:fixed;inset:0;width:100%;height:100%}
 #poster{object-fit:contain;z-index:-1}
 #rose {display:block;outline:0;cursor:grab;touch-action:none}
 #rose:active{cursor:grabbing}
+#lights {position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 header {position:absolute;left:0;top:0;width:100%;padding:calc(env(safe-area-inset-top) + clamp(19px,4.6vh,56px)) 0 26px;display:flex;align-items:center;justify-content:center;gap:16px;pointer-events:none;color:#ffe8efdb;background:linear-gradient(to bottom,rgba(5,1,6,.91) 0%,rgba(5,1,6,.68) 62%,transparent);font-variant-numeric:tabular-nums;font-size:11px;letter-spacing:.14em;text-shadow:0 1px 12px #140106;text-transform:uppercase}
 header b{font-weight:500;letter-spacing:.07em;font-size:12px;color:white}
 header svg{color:#ffa2bb;width:10px;height:16px}
@@ -52,8 +53,9 @@ time{font-size:12px;font-variant-numeric:tabular-nums;color:#fff9fa;letter-spaci
 </head>
 <body>
 <main aria-label="A Rose in 117 Languages">
-<img id="poster" src="./assets/rose.jpg" alt="A pink rose made of thousands of lines of text on a dark background">
+<img id="poster" src="./assets/rose.jpg?v=3" alt="A crimson rose made of thousands of lines of text on a dark background">
 <canvas id="rose" aria-label="A 3D rose made of 22,186 expressions of love. Drag to rotate, pinch or scroll to zoom, and use two fingers or Shift and drag to pan."></canvas>
+<canvas id="lights" aria-hidden="true"></canvas>
 <header><span><b id="quantity">22,186</b> phrases</span><svg viewBox="0 0 16 24" aria-hidden="true"><path fill="currentColor" d="M8 0Q8 12 16 12Q8 12 8 24Q8 12 0 12Q8 12 8 0Z"/></svg><span><b>117</b> languages</span></header>
 <footer hidden>
 <div id="hint">Drag to rotate　·　Pinch to zoom</div>
@@ -70,6 +72,6 @@ time{font-size:12px;font-variant-numeric:tabular-nums;color:#fff9fa;letter-spaci
 <noscript><div style="position:fixed;bottom:5%;width:100%;text-align:center">Enable JavaScript to see the rose bloom.</div></noscript>
 </main>
 <audio id="track" preload="metadata" src="./assets/music.mp3"></audio>
-<script src="./rose.js?v=2"></script>
+<script src="./rose.js?v=3"></script>
 </body>
 </html>
