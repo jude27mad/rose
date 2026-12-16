@@ -49,6 +49,85 @@ time{font-size:12px;font-variant-numeric:tabular-nums;color:#fff9fa;letter-spaci
 [hidden]{display:none!important}
 @media(max-width:380px){button{width:36px}#seek{margin:0 5px}header{gap:10px;font-size:10px}}
 @media(max-height:530px){header{padding:14px 0}footer{bottom:max(8px,env(safe-area-inset-bottom));width:min(440px,calc(100% - 32px))}#hint{display:none}nav{padding:2px 4px}button{height:36px}}
+button{font-family:inherit;-webkit-tap-highlight-color:transparent}
+button svg{flex:none}
+#actions{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:8px}
+#hint{font-size:11px;letter-spacing:.015em;margin:0;color:#eddde1bd}
+#hint:before{content:"";display:inline-block;width:1px;height:11px;background:#f9cbd448;margin-right:14px;vertical-align:-1px}
+#showHeart,#allLang,#language,#heartBar button,#pick{display:flex;align-items:center;justify-content:center;gap:7px;width:auto;font-size:13px;white-space:nowrap;letter-spacing:.01em}
+#showHeart{height:36px;border-radius:20px;padding:0 8px 0 4px;margin-right:-8px;color:#ffc8d5;text-shadow:0 0 20px #ff6a89a3}
+#showHeart svg{width:17px;height:17px;stroke:#ff9db4;fill:#ab234c55;filter:drop-shadow(0 0 5px #fb305ea8)}
+#showHeart:hover svg,#showHeart.finish svg{fill:#ff97ae}
+#allLang{pointer-events:auto;height:36px;padding:0 9px;margin:-10px -9px;font:inherit;letter-spacing:inherit;text-transform:inherit;border-radius:19px;gap:5px}
+#allLang svg, #language svg{width:12px;height:12px;stroke-width:2}
+#reveal{position:fixed;left:50%;top:var(--heart-y,47%);width:var(--heart-size,75vmin);height:0;transform:translate(-50%,-1%);pointer-events:none;color:#ffebdd;text-align:center}
+#dedication,#inscription,#languageRow{position:absolute;transform:translate(-50%,-50%);left:50%}
+#inscription{filter:drop-shadow(0 0 12px #ff658451);top:0}
+#dedication{top:calc(var(--heart-size) * -.108);font-size:clamp(12px,2.4vmin,22px);color:#ffd5b7;font-family:Georgia,serif;font-style:italic;white-space:nowrap;line-height:1.3}
+#languageRow{top:calc(var(--heart-size) * .135);display:flex;align-items:center;justify-content:center;pointer-events:auto;gap:4px}
+#languageRow button{width:36px;height:40px;color:#ffd0cc}
+#languageRow svg{width:14px;height:14px}
+#languageRow #language{font-size:clamp(10px,1.45vmin,13px);max-width:57vw;height:36px;width:auto;padding:0 5px;border-radius:20px;letter-spacing:.135em;text-transform:uppercase}
+#languageRow #current{overflow:hidden;text-overflow:ellipsis}
+#languageRow #language svg{width:11px}
+#heartBar{width:fit-content;gap:2px;padding:4px 5px}
+#heartBar button{border-radius:22px;padding:0 clamp(10px,2.4vw,18px);font-size:13px}
+#heartBar svg{width:17px;height:17px}
+#heartBar #copy,.apply{background:#ffcede;color:#2e101b;font-weight:500}
+#heartBar #copy:hover,.apply:hover{background:#ffe8f1}
+#notice{position:absolute;bottom:calc(100% + 14px);width:100%;font-size:13px;color:#ffe4e9;text-shadow:0 2px 10px #000;pointer-events:none}
+#chooser{padding:0;overflow:hidden;width:min(390px,calc(100vw - 32px));border-radius:26px;border:1px solid #ffc9d22e;color:#fff2ee;background:linear-gradient(145deg,#28141e,#120d14 65%);box-shadow:0 24px 100px #000a;max-height:none}
+#chooser::backdrop{background:#07010794;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.sheet{padding:22px;box-sizing:border-box;max-height:82dvh;overflow-y:auto;overscroll-behavior:contain}
+.heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+#dialogTitle{font:normal 25px Georgia,serif;letter-spacing:-.025em;margin:0}
+#dismiss{width:34px;height:34px;background:#ffffff10}
+#dismiss svg{width:18px;height:18px}
+#chooser input,#pick{font:inherit;font-size:16px;color:#ffefee;width:100%;height:46px;box-sizing:border-box;background:#0906097a;border:1px solid #ffc3d12e;padding:0 13px;border-radius:12px;outline-offset:1px;appearance:none;user-select:text;-webkit-user-select:text}
+#pick{justify-content:space-between}
+#pick svg{width:17px}
+#chooser input::placeholder{color:#ac979d}
+#chooser label,.fieldLabel{display:block;margin:16px 0 8px;font-size:13px;color:#ffe1df}
+#chooser p{color:#ceb6bf;font-size:13px;line-height:1.5;margin:18px 0}
+.apply{border-radius:14px;width:100%;height:46px;font-size:15px}
+#list{margin-top:12px;max-height:min(47dvh,396px);overflow:auto;overscroll-behavior:contain;scrollbar-color:#ffffff28 transparent;scrollbar-width:thin}
+#list button{width:100%;min-height:46px;height:auto;display:flex;justify-content:space-between;align-items:center;border-radius:9px;gap:12px;padding:12px 10px;text-align:left;font-size:14px}
+#list button span{color:#cfb6be;max-width:56%;overflow-wrap:anywhere;text-align:right}
+#list button[aria-pressed=true]{background:#ff91ac25;color:#ffd4df}
+#list button:focus-visible{outline-offset:-2px}
+@media(max-width:530px){
+ #hint{font-size:10.5px}
+ #showHeart{font-size:12px}
+ #languageRow{gap:0}
+ #languageRow #language{letter-spacing:.1em}
+ #actions{gap:10px}
+ #hint:before{margin-right:10px}
+}
+@media(max-height:590px) and (orientation:landscape){
+ #actions{position:fixed;right:calc(50% - 49vw + env(safe-area-inset-right));bottom:2px}
+ #hint{display:none}
+ #showHeart{margin:0}
+ #heartBar button{height:34px}
+ #heartBar{padding:2px 4px}
+ #languageRow #language{font-size:10px}
+ #languageRow button{width:30px}
+}
+@media(max-width:370px){
+ #heartBar button{font-size:12px;gap:4px;padding:0 8px}
+ #hint{display:none}
+ #actions{margin-bottom:0}
+ #allLang{gap:2px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #showHeart svg{animation:heartbeat 2.2s ease-in-out 4}
+ @keyframes heartbeat{0%,27%,100%{transform:scale(1)}7%{transform:scale(1.22)}14%{transform:scale(1.02)}20%{transform:scale(1.15)}}
+}
+
+#notice:not(:empty){bottom:calc(100% + 60px);text-shadow:0 0 6px #110109;background:#1d0d18ee;line-height:32px;border-radius:20px;width:120px;left:calc(50% - 60px)}
+#reveal{height:1px}
+@media (max-height:590px) and (orientation:landscape) and (max-width:745px){
+ #player{width:calc(100vw - 166px);max-width:440px;box-sizing:border-box;margin-left:calc(50% - 50vw + 18px)}
+}
 </style>
 </head>
 <body>
@@ -56,10 +135,23 @@ time{font-size:12px;font-variant-numeric:tabular-nums;color:#fff9fa;letter-spaci
 <img id="poster" src="./assets/rose.jpg?v=3" alt="A crimson rose made of thousands of lines of text on a dark background">
 <canvas id="rose" aria-label="A 3D rose made of 22,186 expressions of love. Drag to rotate, pinch or scroll to zoom, and use two fingers or Shift and drag to pan."></canvas>
 <canvas id="lights" aria-hidden="true"></canvas>
-<header><span><b id="quantity">22,186</b> phrases</span><svg viewBox="0 0 16 24" aria-hidden="true"><path fill="currentColor" d="M8 0Q8 12 16 12Q8 12 8 24Q8 12 0 12Q8 12 8 0Z"/></svg><span><b>117</b> languages</span></header>
+<section id="reveal" aria-label="Heart" hidden>
+  <div id="dedication" hidden></div>
+  <canvas id="inscription" role="img" width="780" height="145"></canvas>
+  <div id="languageRow">
+    <button id="prevLang" title="Previous language" aria-label="Previous language"><svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg></button>
+    <button id="language" title="Choose a language"><span id="current" aria-live="polite"></span><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
+    <button id="nextLang" title="Next language" aria-label="Next language"><svg viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></svg></button>
+  </div>
+</section>
+<header><span><b id="quantity">22,186</b> phrases</span><svg viewBox="0 0 16 24" aria-hidden="true"><path fill="currentColor" d="M8 0Q8 12 16 12Q8 12 8 24Q8 12 0 12Q8 12 8 0Z"/></svg><button id="allLang" disabled title="Choose a language"><b>117</b> languages<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button></header>
 <footer hidden>
-<div id="hint">Drag to rotate　·　Pinch to zoom</div>
-<nav aria-label="Playback controls">
+<div id="actions">
+ <button id="showHeart" aria-label="Reveal heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.9C8 17.6 2 13.6 2 8.5 2 3 8.4 1.6 12 6c3.6-4.4 10-3 10 2.5 0 5.1-6 9.1-10 12.4Z"/></svg>Reveal heart</button>
+ <span id="hint">Drag to rotate　·　Pinch to zoom</span>
+</div>
+
+<nav id="player" aria-label="Playback controls">
 <button id="toggle" title="Pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="playIcon" d="M5 4h5v16H5z M14 4h5v16h-5z"/></svg></button>
 <button id="restart" title="Replay from the beginning" aria-label="Replay from the beginning"><svg viewBox="0 0 24 24"><path d="M4 3v6h6M4.1 9a8.65 8.65 0 1 1-.05 6"/></svg></button>
 <input id="seek" aria-label="Animation time" type="range" min="0" max="22.2" step=".01" value="0">
@@ -67,11 +159,43 @@ time{font-size:12px;font-variant-numeric:tabular-nums;color:#fff9fa;letter-spaci
 <button id="fit" title="Reset camera" aria-label="Reset camera"><svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/><circle cx="12" cy="12" r="3.25"/></svg></button>
 <button id="sound" title="Turn sound on" aria-label="Turn sound on"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="wave" d="m16.5 9.5 5 5m0-5-5 5"/></svg></button>
 </nav>
+<nav id="heartBar" aria-label="Heart controls" hidden>
+ <button id="goBack" title="Return to the rose"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Rose</button>
+ <button id="personalize"><svg viewBox="0 0 24 24"><path d="m4 20 1-5L17 3a2.8 2.8 0 0 1 4 4L9 19l-5 1ZM14 6l4 4M4 20H3"/></svg>Personalize</button>
+ <button id="copy" title="Copy a link to this rose"><svg viewBox="0 0 24 24"><path d="m9 15 6-6m-5 0 3.5-3.5a4.3 4.3 0 1 1 6 6L16 15m-2 0-3.5 3.5a4.3 4.3 0 1 1-6-6L8 9"/></svg>Copy link</button>
+</nav>
+<div id="notice" role="status"></div>
 </footer>
 <p id="status" hidden></p>
 <noscript><div style="position:fixed;bottom:5%;width:100%;text-align:center">Enable JavaScript to see the rose bloom.</div></noscript>
 </main>
+<dialog id="chooser" aria-labelledby="dialogTitle">
+ <div class="sheet">
+  <div class="heading">
+   <h2 id="dialogTitle">Choose a language</h2>
+   <button id="dismiss" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6 18 18M6 18 18 6"/></svg></button>
+  </div>
+  <form id="nameForm" hidden>
+   <label for="name">Who’s it for?</label>
+   <input id="name" maxlength="28" autocomplete="off" placeholder="Name or nickname" dir="auto">
+   <div class="fieldLabel">Language</div>
+   <button type="button" id="pick"><span></span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+   <p>The name and language will be in the link you copy. Anyone with the link can see them.</p>
+   <button class="apply" type="submit">Preview heart</button>
+  </form>
+  <section id="choosePane">
+   <input id="find" type="search" placeholder="Search all 117 languages" aria-label="Search languages" autocomplete="off" spellcheck="false">
+   <div id="list"></div>
+  </section>
+  <section id="copyPane" hidden>
+    <label for="link">Press and hold to copy your link</label>
+    <input id="link" readonly>
+  </section>
+ </div>
+</dialog>
+
 <audio id="track" preload="metadata" src="./assets/music.mp3"></audio>
-<script src="./rose.js?v=3"></script>
+<script src="./heart.js?v=4"></script>
+<script src="./rose.js?v=4"></script>
 </body>
 </html>
