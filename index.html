@@ -8,10 +8,10 @@
 <meta name="description" content="Watch 22,186 repetitions of “I love you” in 117 languages come together as a 3D rose. Drag to turn it and zoom in to read the petals.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="A Rose in 117 Languages">
-<meta property="og:description" content="22,186 messages of love bloom into a rose. Turn it and zoom in to read the petals.">
+<meta property="og:description" content="Grow a 3D rose from 22,186 messages in 117 languages. Personalize the bloom and watch it turn into a glowing heart.">
 <meta property="og:url" content="https://jude27mad.github.io/rose/">
 <meta property="og:image" content="https://jude27mad.github.io/rose/assets/rose.jpg?v=3">
-<meta property="og:image:alt" content="A crimson rose made from thousands of expressions of love.">
+<meta property="og:image:alt" content="A rose made from thousands of expressions of love.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="./assets/rose.svg">
 <link rel="preload" href="./assets/lettering-0.png" as="image" fetchpriority="high">
@@ -129,11 +129,14 @@ button svg{flex:none}
  #player{width:calc(100vw - 166px);max-width:440px;box-sizing:border-box;margin-left:calc(50% - 50vw + 18px)}
 }
 </style>
+<link rel="stylesheet" href="./gift.css?v=5">
+<link rel="stylesheet" href="./languages.css?v=5">
 </head>
 <body>
+<script>if (/(?:^#|&)(?:gift=1|to=.|note=.)/.test(location.hash))document.body.classList.add('cinema')</script>
 <main aria-label="A Rose in 117 Languages">
 <img id="poster" src="./assets/rose.jpg?v=3" alt="A crimson rose made of thousands of lines of text on a dark background">
-<canvas id="rose" aria-label="A 3D rose made of 22,186 expressions of love. Drag to rotate, pinch or scroll to zoom, and use two fingers or Shift and drag to pan."></canvas>
+<canvas id="rose" aria-label="A 3D rose made of 22,186 expressions of love. Brush the petals to scatter words, drag the background to rotate, pinch or scroll to zoom, and use two fingers or Shift and drag to pan."></canvas>
 <canvas id="lights" aria-hidden="true"></canvas>
 <section id="reveal" aria-label="Heart" hidden>
   <div id="dedication" hidden></div>
@@ -144,11 +147,14 @@ button svg{flex:none}
     <button id="nextLang" title="Next language" aria-label="Next language"><svg viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></svg></button>
   </div>
 </section>
-<header><span><b id="quantity">22,186</b> phrases</span><svg viewBox="0 0 16 24" aria-hidden="true"><path fill="currentColor" d="M8 0Q8 12 16 12Q8 12 8 24Q8 12 0 12Q8 12 8 0Z"/></svg><button id="allLang" disabled title="Choose a language"><b>117</b> languages<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button></header>
+<div id="nameCard" hidden></div>
+<div id="letter" role="status" hidden dir="auto"></div>
+<header><span><b id="quantity">22,186</b> phrases</span><svg viewBox="0 0 16 24" aria-hidden="true"><path fill="currentColor" d="M8 0Q8 12 16 12Q8 12 8 24Q8 12 0 12Q8 12 8 0Z"/></svg><button id="allLang" disabled title="Find your language" aria-label="Search 117 languages"><svg class="lens" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M16 16l5 5"/></svg><b>117</b> languages<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button><button id="wallpaper" disabled title="Save wallpaper" aria-label="Save wallpaper"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></button></header>
 <footer hidden>
 <div id="actions">
  <button id="showHeart" aria-label="Reveal heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.9C8 17.6 2 13.6 2 8.5 2 3 8.4 1.6 12 6c3.6-4.4 10-3 10 2.5 0 5.1-6 9.1-10 12.4Z"/></svg>Reveal heart</button>
- <span id="hint">Drag to rotate　·　Pinch to zoom</span>
+ <i></i><button id="makeGift"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-7 0-7-5-4-5s4 5 4 5c0-1 2-5 4-5 3 0 3 5-4 5Z"/></svg>Make a gift</button>
+ 
 </div>
 
 <nav id="player" aria-label="Playback controls">
@@ -164,11 +170,42 @@ button svg{flex:none}
  <button id="personalize"><svg viewBox="0 0 24 24"><path d="m4 20 1-5L17 3a2.8 2.8 0 0 1 4 4L9 19l-5 1ZM14 6l4 4M4 20H3"/></svg>Personalize</button>
  <button id="copy" title="Copy a link to this rose"><svg viewBox="0 0 24 24"><path d="m9 15 6-6m-5 0 3.5-3.5a4.3 4.3 0 1 1 6 6L16 15m-2 0-3.5 3.5a4.3 4.3 0 1 1-6-6L8 9"/></svg>Copy link</button>
 </nav>
-<div id="notice" role="status"></div>
+<nav id="ending" aria-label="Gift controls" hidden>
+<button id="again"><svg viewBox="0 0 24 24"><path d="M4 3v6h6M4.1 9a8.65 8.65 0 1 1-.05 6"/></svg>Replay</button>
+<button id="explore">Explore rose</button>
+<button id="save">Save wallpaper</button>
+</nav>
+
 </footer>
+<div id="tips" hidden>Brush a petal to scatter its words</div>
+<button id="skip" hidden>Skip to heart <svg viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M12 5l7 7-7 7"/></svg></button>
+
 <p id="status" hidden></p>
 <noscript><div style="position:fixed;bottom:5%;width:100%;text-align:center">Enable JavaScript to see the rose bloom.</div></noscript>
 </main>
+<div id="notice" role="status"></div>
+<section id="invitation" hidden aria-label="A gift for you">
+ <div class="cover">
+ <svg class="seal" viewBox="0 0 200 234" fill="none" aria-hidden="true">
+ <defs>
+ <linearGradient id="silk" x2=".75" y2="1"><stop stop-color="#fff5cb"/><stop offset=".53" stop-color="#ffbcc2"/><stop offset="1" stop-color="#b04d62"/></linearGradient>
+ <path id="gem" d="M0-8Q0 0 5 0Q0 0 0 8Q0 0-5 0Q0 0 0-8Z"/>
+ </defs>
+ <g stroke="url(#silk)" stroke-width=".65" opacity=".55">
+ <ellipse cx="100" cy="116" rx="79" ry="100"/><ellipse cx="100" cy="116" rx="75" ry="96" stroke-dasharray="1 4"/>
+ </g>
+ <g fill="#ffe2bb"><use href="#gem" x="100" y="16"/><use href="#gem" x="100" y="216"/><use href="#gem" x="21" y="116"/><use href="#gem" x="179" y="116"/></g>
+ <g stroke="url(#silk)" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M98 116c-4 17 14 38-7 74M101 143q12-19 40-19-7 26-40 19 15-11 28-14M100 160q-13-25-40-24 5 26 40 24-13-13-27-18M101 152q5 5 9 4l-10 6"/>
+  <path d="M98 118Q61 113 57 77c20-2 41 19 48 36M66 76q0-23 20-20 8-15 34 0 14-2 15 23M71 79q5-17 20-11 16 7 25 17M84 84q5-8 16-9M85 66q13-11 28 5-16 3-18-4M118 83q3-14-9-22 18-4 23 16M92 91q24-13 51-14-5 40-45 41M101 105q18-20 34-24"/>
+  <path d="M74 109q6 16 23 10 16 8 28-5M98 120l-10 10 5-11"/>
+ </g></svg>
+ <h1>For you</h1>
+ <button id="openGift" disabled>Opening…</button>
+ <button id="quiet" hidden>Open without sound</button>
+ </div>
+ <div id="preview" hidden><button id="exitPreview" aria-label="Return to rose"><svg viewBox="0 0 24 24"><path d="M19 12H4m7-7-7 7 7 7"/></svg></button><button id="editPreview">Edit gift</button><button id="copyPreview">Copy link</button></div>
+</section>
 <dialog id="chooser" aria-labelledby="dialogTitle">
  <div class="sheet">
   <div class="heading">
@@ -180,11 +217,13 @@ button svg{flex:none}
    <input id="name" maxlength="28" autocomplete="off" placeholder="Name or nickname" dir="auto">
    <div class="fieldLabel">Language</div>
    <button type="button" id="pick"><span></span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
-   <p>The name and language will be in the link you copy. Anyone with the link can see them.</p>
-   <button class="apply" type="submit">Preview heart</button>
+   <label for="message">A personal note <span>(optional)</span></label>
+   <textarea id="message" rows="3" maxlength="120" placeholder="A few words for the ending…" dir="auto"></textarea>
+   <p>The name shapes the rose. Anyone with the link can read the name and note.</p>
+   <button class="apply" type="submit">Preview gift</button>
   </form>
   <section id="choosePane">
-   <input id="find" type="search" placeholder="Search all 117 languages" aria-label="Search languages" autocomplete="off" spellcheck="false">
+   <input id="find" type="search" placeholder="Search by language or phrase" aria-label="Search languages" autocomplete="off" spellcheck="false">
    <div id="list"></div>
   </section>
   <section id="copyPane" hidden>
@@ -195,7 +234,14 @@ button svg{flex:none}
 </dialog>
 
 <audio id="track" preload="metadata" src="./assets/music.mp3"></audio>
-<script src="./heart.js?v=4"></script>
-<script src="./rose.js?v=4"></script>
+<script src="./languages.js?v=5"></script>
+<script src="./score.js?v=5"></script>
+<script src="./letterform.js?v=5"></script>
+<script src="./bloom.js?v=5"></script>
+<script src="./wallpaper.js?v=5"></script>
+<script src="./touch.js?v=5"></script>
+<script src="./gift.js?v=5"></script>
+<script src="./heart.js?v=5"></script>
+<script src="./rose.js?v=5"></script>
 </body>
 </html>

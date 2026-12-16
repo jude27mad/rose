@@ -2,187 +2,6 @@
 const {PI,sin,cos,sqrt,pow,min,max,abs,exp}=Math;
 const sat=x=>min(1,max(0,x)), mix=(a,b,k)=>a*(1-k)+b*k, smooth=x=>sat(x)**2*(3-2*sat(x));
 
-// The bloom inclines gently towards the viewer on its stem.
-function head(x,y,z){
- const ca=cos(.34),sa=sin(.34);
- return [x,ca*y-sa*z,sa*y+ca*z];
-}
-function stem(y){
-  return [-.182*sin(-y*1.26)+.076*y,y,.105*sin(y*1.82)];
-}
-function leaf(v,j){
- const [y,l,h,d,w]=[[-2.79,2.33,.86,.49,.51],[-3.76,-2.21,1.31,.27,.53],[-1.64,-1.62,.24,-.62,.34]][j];
- const b=stem(y),q=v*2-1;
- return function(u){
-  const s=sat(l<0?1-u:u);
-  const sw=pow(max(.00001,sin(PI*pow(s,1.22))),.91)*w;
-  const cusp=(1-.029*(1-cos(s*PI*34))*abs(q)**5);
-  const curl=.17*sin(3.7*s)*sin(PI*s), fy=sw*q*cusp;
-  return [b[0]+l*s-fy*.33*Math.sign(l),
-      y+h*s+.186*sin(4*s)+.112*s**5+fy*(.93+.12*cos(8*s))+.13*q*q*sw,
-      b[2]+d*s+curl+sw*(.46*abs(q)-.19*q*q+.21*sin(s*6)*q)+.03*sin(13*s+q*1.9)*sw];
- }
-}
-function createRose(atlas){
- let rndState=123,rand=()=>((rndState=Math.imul(rndState,1664525)+1013904223>>>0) / 4294967296);
- const total=22186,seg=3, per=2*(seg+1),verts=new Float32Array(total*per*20),idx=new Uint32Array(total*6*seg);
- let nv=0,ni=0,count=0,launch=[],langIDs=[],selection=[];
- const norm=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
- let bag=[];
- function lang(){
-   if(!bag.length){
-     bag=atlas.map((_,i)=>i);
-     for(let j=bag.length-1;j>0;j--){let i=Math.floor((j+1)*rand());[bag[i],bag[j]]=[bag[j],bag[i]]}
-   }
-   return bag.pop()
- }
- function surface(N,rows,type,at,paint,schedule,style=0){
-  let widths=[],sum=0;
-  for(let j=0;j<rows;j++){
-    let v=(j+.5)/rows,prev=at(0,v,1),w=0;
-    for(let k=1;k<=18;k++){let pt=at(k/18,v,1);w+=norm(pt,prev);prev=pt}
-    w=w**.78;sum+=w;widths.push(w)
-  }
-  let upto=0,done=0;
-  for(let j=0;j<rows;j++){
-    let v=(j+.5)/rows;
-    upto+=widths[j];
-    let n=j===rows-1?N-done:j+1+Math.round((N-rows)*upto/sum)-done; done+=n;
-    let langs=Array.from({length:n},lang);
-    if(style===1&&j>=17&&j<=19)langs[Math.floor(n/2)]=[1,0,2][j-17];
-    let weights=langs.map(i=>(atlas[i][4]+.68)**.77);
-    if(style===1&&j>=17&&j<=19){
-      let m=Math.floor(n/2),l=weights.slice(0,m).reduce((a,b)=>a+b,0),r=weights.slice(m+1).reduce((a,b)=>a+b,0);
-      weights=weights.map((w,i)=>w*(i===m?(j===18?1.17:1.045):i<m?(l+r)/(2*l):(l+r)/(2*r)));
-    }
-    let sw=weights.reduce((a,b)=>a+b,0),end=0;
-    for(let i=0;i<n;i++){
-      const left=end,right=end+=weights[i]/sw,u=(left+right)/2;
-      let id=langs[i];
-      if(style===1 && i===Math.floor(n/2)){
-       if(j===Math.floor(rows*.5)+2||j===Math.floor(rows*.5)+1)selection.push([id,...at(u,v,1),u,v]);
-      }
-      let [ax,ay,aw,ah,ar]=atlas[id];
-      let seed=rand(),land=schedule(u,v,rand()),bright=.952+rand()*.092;
-      if(style===1 && i===Math.floor(n/2) && j>=17 && j<=18)bright=1.3;
-      const fillX=.914-(ar<3?.04:0),fillY=min(.9,max(.59,.756*pow(5.5/ar,.19)));
-      const base=nv/20;
-      for(let k=0;k<=seg;k++){
-       const s=k/seg,px=mix(left,right,s);
-       for(let h=0;h<=1;h++){
-         // A narrow overlap seals seams between rows with different lengths.
-         const py=sat((j+h+(type>=0?(h-.5)*.115:0))/rows);
-         const a=at(px,py,1),b=type<0?a:at(px,py,0);
-         const rgba=paint(px,py);
-         if(style===1 && i===Math.floor(n/2) && j>=17 && j<=18){
-           rgba[0]+=.24;rgba[2]+=.19;
-         }
-         // Pack directly into the shared GPU/CPU buffer (eight vertices per phrase).
-         verts[nv]=a[0];verts[nv+1]=a[1];verts[nv+2]=a[2];verts[nv+3]=type;
-         verts[nv+4]=b[0];verts[nv+5]=b[1];verts[nv+6]=b[2];verts[nv+7]=land;
-         verts[nv+8]=(ax+aw*.5)/4096;verts[nv+9]=(ay+ah*.5)/4096;
-         verts[nv+10]=aw/4096;verts[nv+11]=ah/4096;
-         verts[nv+12]=(s-.5)/fillX;verts[nv+13]=(.5-h)/fillY;
-         verts[nv+14]=seed;verts[nv+15]=ar;
-         verts[nv+16]=rgba[0]*bright;verts[nv+17]=rgba[1]*bright;
-         verts[nv+18]=rgba[2]*bright;verts[nv+19]=rgba[3];
-         nv+=20;
-       }
-       if(k<seg){let p=base+k*2;idx.set([p,p+2,p+1,p+1,p+2,p+3],ni);ni+=6}
-      }
-      count++;launch.push(land);langIDs.push(id)
-    }
-  }
- }
- // Each petal has a cupped body and a lip which rolls over as it opens.
- // The six outer whorls unfurl around a narrow central spiral.
- const ranks=[
- // count, phrases, rows, angular reach, radius, crest, outward curl, roll
-   [3, 645,46,2.24, .20, 2.55,.042,.037],
-   [3,1100,54,1.98, .45, 2.66,.09, .062],
-   [4,1910,63,1.62, .79, 2.73,.17, .09],
-   [5,2880,68,1.34,1.14, 2.67,.255,.12],
-   [5,3495,70,1.18,1.54, 2.63,.33, .17],
-   [6,4515,73,1.12,2.03, 2.44,.54, .36],
-   [7,5355,76, .96,2.46, 2.12,.69, .52]
- ];
- let budget=total;
- for(let r=0;r<ranks.length;r++){
-  const [m,amt,rows,half,R,H,curl,fold]=ranks[r],f=r/(ranks.length-1);
-  budget-=amt;
-  for(let k=0;k<m;k++){
-   const phase=2*PI*k/m+r*2.39996+.10+.18*rand();
-   const N=Math.floor(amt/m)+(k<amt%m?1:0),rad=R*(.96+.08*rand());
-   const peak=H+(.088+.24*f)*(rand()-.5),skew=.95+.12*rand(),wave=rand()*2*PI;
-   const shade=.94+rand()*.11;
-   const param=(u,v,opened)=>{
-    // Round the two top corners without a singularity along the lip.
-    let q=u*2-1;
-    const a=max(0,(abs(q)-.42)/.58),b=max(0,(v-.54)/.46);
-    if(a*b>0){
-     q=Math.sign(q)*(.42+.58*a*sqrt(1-.5*b*b));
-     v=.54+.46*b*sqrt(1-.5*a*a);
-    }
-    const aq=abs(q),v2=v*v,s=sin(PI*v/2),crest=v**4;
-    const edge=(.105*sin(q*4.97+wave)+.041*cos(q*11+phase)+.015*sin(q*21+phase))*(.33+.87*f);
-    const span=(.68+.34*sin(PI*.79*v)+.084*crest)*(1-.055*aq**4);
-    let az=phase+half*q*span*skew-(.71+.48*(1-f))*(1-s)+.13*v2;
-    let y,rho;
-    if(opened){
-     // Wrap one side under its neighbour and turn the other out to the light.
-     const twist=(.67-.527*f)*q;
-     const lip=v**(5.64-f*1.42);
-     const shape=(.21+.147*f)*aq**2.15+(.11+.025*f)*q;
-     const body=rad-curl;
-     const roll=fold*(.93+.235*sin(wave+q*3.2)+.24*aq);
-     y=peak*(v+(.024+.07*f)*sin(PI*v))-roll*lip*lip;
-     y+=(edge-shape)*v2*(.6+.65*f)+.056*sin(2.4*q+phase)*v2;
-     rho=.022+body*(v+(.48-.13*f)*sin(PI*v)) + curl*lip;
-     rho+=rad*(twist-.095*q*q)*s+edge*crest*(.36+.52*f);
-     rho+=rad*(.029*sin(3*q+wave)+.01*sin(10*q+phase))*sin(PI*v);
-    }else{
-     const rr=.115+.95*f;
-     rho=.02+rr*(.82*sin(PI*.90*v)+.33*v)*(1-.12*q*q+.15*q)+edge*.37*crest;
-     y=v*(2.91-.40*f)+.15*sin(PI*v)+v2*(edge-.22*aq**3+.053*q+.03*sin(phase));
-     az-=(1-v)*.34;
-    }
-    return head(rho*sin(az),y,rho*cos(az));
-   };
-   const paint=(u,v)=>{
-    const q=2*u-1,d=min(1-v,(1-abs(q))*.61),edge=exp(-d*54);
-    const veil=exp(-d*9.5);
-    const flush=sat(v+.055*sin(q*3.7+wave)+.045*sin(v*6+phase)-.07*q*q);
-    const light=(.205+.597*flush**1.94+.393*veil)*shade*(.945+.1*cos(q*3+wave));
-    const peach=(1-f)**2;
-    return [light*1.29+.16*edge,light*(.012+.068*flush**4+.194*veil+.157*peach+.40*edge),
-      light*(.123+.097*flush**2+.145*veil+.239*edge),.76*edge+.24*veil];
-   };
-   surface(N,rows,f,param,paint,(u,v,w)=>.24+3.57*w**1.75+.26*f+.3*v);
-  }
- }
- surface(560,140,-1,(u,v)=>{
-  let y=mix(-5.20,.16,v),b=stem(y),r=.041+.029*v+.06*v**20;
-  return [b[0]+r*sin(2*PI*u),y,b[2]+r*cos(2*PI*u)]
- },(u,v)=>[.29,.74,.47,.13+.13*sin(2*PI*u)],(u,v,w)=>.22+2.65*w**2.15+.62*v);
- budget-=560;
- for(let j=0;j<3;j++){
-  let amt=[609,480,265][j],rows=[32,30,23][j]; budget-=amt;
-  surface(amt,rows,-2,(u,v)=>leaf(v,j)(u),(u,v)=>{
-    let mid=abs(v*2-1),vein=exp(-mid*28)*.6+exp(-(1-mid)*24)*.47,b=.74+.19*sin(3*u+.4)+.062*cos(2*PI*u*9-mid*6)+.036*cos(2*PI*u*18-mid*12);
-    return [b*(.22+.81*vein),b*(.9+.42*vein),b*(.53+.51*vein),vein*.72];
-   },(u,v,w)=>.46+w**1.68*3.23+.23*u,j===0?1:0);
- }
- for(let j=0;j<5;j++){
-  let th=2*PI*j/5+.4;
-  surface(Math.floor(budget/5)+(j<budget%5?1:0),22,-3,(u,v)=>{
-   let w=(u-.5)*1.08*(.045+sin(PI*v)**1.17),r=.033+.97*v;
-   return head(r*sin(th+w),-.11+v*.64+.046*sin(PI*v)-.24*v**5+.035*sin(6*u),r*cos(th+w))
-  },(u,v)=>[.235,.68,.405,.15],(u,v,w)=>.58+2.95*w**1.6);
- }
- if(count!==total||ni!==idx.length||nv!==verts.length)throw Error('Geometry count');
- return {verts,idx,launch,langIDs,selection,heart:heartTargets(total)}
-}
-
 const shot=[
  // time, target x y z, field width, angle, elevation, composition roll
  [0,0,-.70,0,6.37,-1.31,.07,-.025],
@@ -203,7 +22,7 @@ const shot=[
  [19.88,0,-.924,.25,6.79,-.421,.395,.012],
  [22.2,0,-.815,.34,6.94,-.06,.565,-.049]
 ];
-function camera(t){
+function camera(t,print=false){
  let i=0;while(i+2<shot.length && t>shot[i+1][0])i++;
  const a=shot[i],b=shot[i+1], dt=b[0]-a[0],k=sat((t-a[0])/dt);
  const cam=a.slice(1).map((_,c)=>{
@@ -221,18 +40,23 @@ function camera(t){
  });
  // Give the bloom a diagonal composition in landscape. In portrait, keep
  // the stem upright. Leave space for the controls throughout the orbit.
- const ratio=cv.clientWidth/cv.clientHeight;
+ const ratio=print?1290/2796:cv.clientWidth/cv.clientHeight;
  const wide=smooth((ratio-.59)/.85),pad=smooth((ratio-.47)/.365);
  const bud=1-smooth((t-4.65)/2.6),flower=1-smooth((t-8.66)/1.32);
  const end=smooth((t-16.25)/1.90),turn=smooth((t-18.12)/4.08);
  const lean=wide*(.69*bud+.85*end);
  cam[6]-=lean;
  const base=(7.38+bud*(4.49-2.76*wide))*flower+end*(11.5-turn*1.52-wide*(2.06-1.18*turn));
- const clearance=cv.clientHeight<545?1.085:1;
+ const clearance=!print&&cv.clientHeight<545?1.085:1;
  cam[3]=max(cam[3],clearance*base*min(ratio,1/1.23));
  const dx=end*mix(.095,.49+.32*turn,wide);
  const overhead=mix(-1.06,-.555,smooth((t-6.46)/1.82));
  const dy=pad*(flower*mix(overhead,-.62+.31*wide,bud)+end*(mix(.10,.59,turn)+wide*.31-.39));
+ if(!print&&!reduced){
+   const swell=smooth((cam[3]-1.2)/2.8)*smooth((dur-t)/2);
+   cam[3]*=1-swell*(.009*rhythm.beat+.019*rhythm.swell);
+   cam[4]+=.018*swell*rhythm.swell;
+ }
  const {right,up}=basis(cam);
  for(let j=0;j<3;j++)cam[j]+=dx*right[j]+dy*up[j];
  return cam;
@@ -255,7 +79,9 @@ layout(location=5) in vec4 dest;
 layout(location=6) in vec2 flow;
 layout(location=7) in vec3 origin;
 layout(location=8) in vec3 closedOrigin;
-uniform vec4 u[4];
+layout(location=9) in vec4 scriptPos;
+layout(location=10) in vec2 scriptDir;
+uniform vec4 u[12];
 out vec2 st;
 out vec3 eye;
 out vec4 color;
@@ -266,12 +92,23 @@ void main(){
  float t=u[0].x+.31*(1.-smoothstep(0.,3.6,u[0].x)), seed=local.z;
  float f=max(0.,opened.w);
  float start=4.37+(1.-f)*1.0;
- float bloom=smoothstep(start,start+2.65,t);
+ float bloom=smoothstep(start,start+2.65,t+u[4].z*.101);
  vec3 p=mix(bud.xyz,opened.xyz,bloom);
  float reveal=u[3].y;
  float k=smoothstep(0.,.65,reveal-.21*seed-.13*(1.-f));
  float loose=smoothstep(0.,.105,k);
- if(t>=4.4&&(loose>.965)!=(u[3].x>.5)){
+ float bend=0.;
+ if(u[5].x>0. && reveal==0.){
+   float id=float(gl_VertexID/8);
+   for(int i=6;i<12;i+=2){
+     vec4 touch=u[i],range=u[i+1];
+     if(id>=range.x&&id<range.y){
+       float falloff=1.-smoothstep(.08,range.z,distance(mix(closedOrigin,origin,bloom),touch.xyz));
+       bend=touch.w*falloff;
+     }
+   }
+ }
+ if(t>=4.4&&(loose>.965||bend>.57)!=(u[3].x>.5)){
    gl_Position=vec4(-2.,-2.,0.,1.);return;
  }
  if(k>0.)p=mix(p,mix(closedOrigin,origin,bloom),loose);
@@ -308,6 +145,20 @@ void main(){
    v=mix(v,cloud,fly)+vec3(phrase*fly,0.);
    light=mix(1.,(.023+.23*z*z+.79*vh)*smoothstep(.05,.49,e),fly);
  }
+ if(bend>0.){
+   float e=smoothstep(.12,.94,bend);
+   vec3 center=mix(closedOrigin,origin,bloom)-u[1].xyz;
+   vec3 anchor=vec3(dot(center,right),dot(center,up),dot(center,view));
+   anchor.xy=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*anchor.xy;
+   float phi=seed*67.;
+   float lift=e*(.32+1.24*seed);
+   vec2 tilt=vec2(cos(phi),sin(phi));
+   vec2 size=vec2(local.x*local.w,-local.y)*(.028+.078*pow(seed,5.));
+   v=mix(v,anchor+vec3(size,0.),e);
+   v+=vec3(tilt*lift+vec2(0.,lift*.61),e+.28*bend);
+   fly=e*.96;
+   light=1.+bend*.58;
+ }
  if(reveal>0.){
    // Release the same lettering from the 3D mesh in a travelling wave.
 
@@ -329,9 +180,21 @@ void main(){
    fly=mix(fly,1.,loose);
    float bright=.18+.25*seed+.47*smoothstep(.015,.039,dest.w);
    light=mix(light,bright*(1.-lift*.49),loose);
+   if(u[4].x>0.){
+     float f=smoothstep(.18*seed,.82+.18*seed,u[4].x);
+     float spin=sin(3.141593*f);
+     float twist=spin*(seed-.5)*4.4;
+     vec2 offset=vec2(local.x*local.w,-local.y)*scriptPos.w;
+     offset=mat2(scriptDir.x,scriptDir.y,-scriptDir.y,scriptDir.x)*offset;
+     vec3 pos=scriptPos.xyz+vec3(offset.x,offset.y+.055,0.);
+     v=mix(v,pos*u[2].z*.5,f);
+     v.xy=mat2(cos(twist),sin(twist),-sin(twist),cos(twist))*v.xy;
+     v.z+=spin*(seed-.45)*u[2].z*.21;
+     light=mix(light,.20+.23*seed,f)*(1.-spin*.3);
+   }
  }
  // Blend the airborne lettering while keeping the petals opaque.
- if((fly>.01&&(!(reveal>0.)||loose>.965||t<bud.w))!=(u[3].x>.5)){
+ if((bend>.57||(bend<=0.&&fly>.01&&(reveal<=0.||loose>.965||t<bud.w)))!=(u[3].x>.5)){
    gl_Position=vec4(-2.,-2.,0.,1.);return;
  }
  float d=u[1].w-v.z;
@@ -346,7 +209,7 @@ void main(){
 `,
 "mesh.frag": `#version 300 es
 precision highp float;
-uniform vec4 u[4];
+uniform vec4 u[12];
 uniform highp sampler2D atlas;
 in vec2 st;
 in vec3 eye;
@@ -374,7 +237,9 @@ void main(){
    if(info.w>.91)fire=vec3(1.,.76,.46);
    loose=mix(loose,fire,smoothstep(0.,.28,u[3].y));
  }
- c=mix(c,loose,fly);
+ if(u[4].x>0.)loose=mix(loose,vec3(1.,.48+info.w*.32,.24+info.w*.22),smoothstep(.14,.93,u[4].x));
+ if(u[5].x>0.&&fly>.0)loose=mix(loose,vec3(1.,.62,.32),info.w);
+ c=mix(c,loose,fly)*u[4].w;
  float alpha=mix(film+ink*(1.16-.53*softness),ink*1.18,fly);
  frag=vec4(c*info.y*alpha*(1.-1.94*fly*(1.-fly)),1.);
 }
@@ -389,7 +254,7 @@ void main(){
 `,
 "post.frag": `#version 300 es
 precision highp float;
-uniform vec4 u[4];
+uniform vec4 u[12];
 uniform sampler2D art;
 in vec2 uv;
 out vec4 frag;
@@ -540,9 +405,13 @@ const masks=Array.from({length:4},(_,i)=>{
 const $=x=>document.querySelector(x);
 const cv=$('#rose'),track=$('#track'),seek=$('#seek'),dur=22.2;
 const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let rhythm=scoreAt(0);
 let t=reduced?dur:0,playing=!reduced,sound=false,frame=0,view=null,scrubbing=false,refTime=0,ready=false,dirty=true;
-const heart=createHeartScene();
+const heart=createHeartScene(),gift=setupGifts(),petals=petalBrush();
+if(heart.giftLink)gift.invite();
+else document.body.classList.remove('cinema');
 function fail(msg){
+ $('#invitation').hidden=true;$('main').inert=false;
  $('#status').hidden=false;$('#status').textContent=msg;
  $('header').hidden=true;$('footer').hidden=true;cv.hidden=true;$('#poster').hidden=false;
  track.pause();ready=false;cancelAnimationFrame(frame);
@@ -566,11 +435,15 @@ function setup(gl,model){
  const vao=gl.createVertexArray();
  gl.bindVertexArray(vao);
  function buffer(key,data){
-   const b=gl.createBuffer();gl.bindBuffer(key,b);gl.bufferData(key,data,gl.STATIC_DRAW);
+   const b=gl.createBuffer();gl.bindBuffer(key,b);gl.bufferData(key,data,gl.STATIC_DRAW);return b;
  }
- buffer(gl.ARRAY_BUFFER,model.verts);buffer(gl.ELEMENT_ARRAY_BUFFER,model.idx);
+ const body=buffer(gl.ARRAY_BUFFER,model.verts),full=buffer(gl.ELEMENT_ARRAY_BUFFER,model.idx);
+ const cards=new Uint32Array(model.launch.length*6);
+ for(let j=0,k=0;j<cards.length;j+=6,k+=8)cards.set([k,k+6,k+1,k+1,k+6,k+7],j);
+ const quick=buffer(gl.ELEMENT_ARRAY_BUFFER,cards);
  for(let i=0;i<5;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,80,i*16)}
  const dest=new Float32Array(model.heart.length*16);
+ function fillDest(){
  for(let i=0;i<model.heart.length;i+=6){
    const glyph=model.heart.subarray(i,i+6);
    const j=i/6*160;
@@ -583,11 +456,34 @@ function setup(gl,model){
      }
    }
  }
- buffer(gl.ARRAY_BUFFER,dest);gl.enableVertexAttribArray(5);
+ }
+ fillDest();
+ const home=buffer(gl.ARRAY_BUFFER,dest);gl.enableVertexAttribArray(5);
  gl.vertexAttribPointer(5,4,gl.FLOAT,false,48,0);
  gl.enableVertexAttribArray(6);gl.vertexAttribPointer(6,2,gl.FLOAT,false,48,16);
  gl.enableVertexAttribArray(7);gl.vertexAttribPointer(7,3,gl.FLOAT,false,48,24);
  gl.enableVertexAttribArray(8);gl.vertexAttribPointer(8,3,gl.FLOAT,false,48,36);
+ const penBuffer=gl.createBuffer();
+ let hasLetters=false;
+ function letters(data){
+   hasLetters=!!data;
+   if(!data)return;
+   const targets=new Float32Array(data.length*8);
+   for(let i=0;i<data.length;i+=6){
+     const word=data.subarray(i,i+6);
+     for(let j=0;j<8;j++)targets.set(word,i*8+j*6);
+   }
+   gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,penBuffer);
+   gl.bufferData(gl.ARRAY_BUFFER,targets,gl.STATIC_DRAW);
+   gl.enableVertexAttribArray(9);gl.vertexAttribPointer(9,4,gl.FLOAT,false,24,0);
+   gl.enableVertexAttribArray(10);gl.vertexAttribPointer(10,2,gl.FLOAT,false,24,16);
+ }
+ letters(model.type);
+ function replace(fresh){
+   model=fresh;fillDest();
+   gl.bindBuffer(gl.ARRAY_BUFFER,body);gl.bufferSubData(gl.ARRAY_BUFFER,0,model.verts);
+   gl.bindBuffer(gl.ARRAY_BUFFER,home);gl.bufferSubData(gl.ARRAY_BUFFER,0,dest);
+ }
  const num=model.idx.length;
  function texture(i,filter){
    gl.activeTexture(gl.TEXTURE0+i);const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -620,32 +516,75 @@ function setup(gl,model){
    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Framebuffer error');
  }
  gl.blendFunc(gl.ONE,gl.ONE);gl.clearColor(0,0,0,0);gl.disable(gl.DITHER);
- let screenChanged=true;
+ let screenChanged=true,scale=1,prev=0,slow=0,fast=0,minDelta=16.67;
+ const un=new Float32Array(48);
  window.addEventListener('resize',()=>{screenChanged=dirty=true;requestDraw()});
- return ()=>{
+ // Sample display cadence. Lower the pixel cost when animation misses
+ // refreshes and restore full fidelity when the camera rests.
+ let low=false;
+ const submitted=[];
+ function render(){
+  const now=lastStamp||performance.now(),dt=now-prev;prev=now;
+  const moving=playing||heart.travelling||pointers.size||petals.active||(heart.morph>0&&heart.morph<1);
+  // Never build up a backlog of stale camera positions on a busy GPU.
+  // Resting frames are always submitted at full quality.
+  if(submitted.length>=2){
+    const fence=submitted[0];
+    if(moving&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
+      slow++;return false;
+    }
+    gl.deleteSync(submitted.shift());
+  }
+  if(dt>=5&&dt<180&&moving){
+    minDelta=min(minDelta,dt);
+    const goal=minDelta<10.5?8.34:16.67;
+    if(dt>goal*1.38){slow++;fast=0}else{fast++;slow=max(0,slow-.33)}
+    if(slow>10&&scale>.56){scale=max(.56,scale*.82);slow=fast=0;screenChanged=true}
+    if(fast>160&&scale<1){scale=min(1,scale+.09);slow=fast=0;screenChanged=true}
+  }
+  if(low!==!!moving&&scale<1)screenChanged=true;
+  low=!!moving;
   if(screenChanged){
     const width=cv.clientWidth||innerWidth,height=cv.clientHeight||innerHeight;
-    let dpr=min(devicePixelRatio||1,2.5,sqrt(2380000/(width*height)));
+    let dpr=min(devicePixelRatio||1,2.5,sqrt(2180000/(width*height)))*(low?scale:1);
     cv.width=Math.round(width*dpr);cv.height=Math.round(height*dpr);
     gl.viewport(0,0,cv.width,cv.height);
     resize(cv.width,cv.height);screenChanged=false;
   }
-  const un=new Float32Array(uniforms(t,cv.width,cv.height,view||camera(t)));
+  un.set(uniforms(t,cv.width,cv.height,view||camera(t)));
+  un[16]=hasLetters?heart.morph:0;
+  un[17]=rhythm.beat;un[18]=rhythm.swell;
+  un[19]=.966+.115*rhythm.light+.061*rhythm.beat;
+  un[20]=petals.active?1:0;
+  un.set(petals.strokes,24);
   un[13]=heart.progress;
   un[14]=un[10]*heart.radius/cv.clientWidth;un[15]=heart.rise;
   gl.bindVertexArray(vao);gl.bindFramebuffer(gl.FRAMEBUFFER,target);
   gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  if(heart.progress<1){ink(un);gl.drawElements(gl.TRIANGLES,num,gl.UNSIGNED_INT,0)}
+  const simple=heart.progress===1||low&&scale<.74&&un[10]>3.8;
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,simple?quick:full);
+  if(heart.progress<1){ink(un);gl.drawElements(gl.TRIANGLES,simple?cards.length:num,gl.UNSIGNED_INT,0)}
   gl.disable(gl.DEPTH_TEST);
-  if(t<4.4||heart.progress>0){
+  if(t<4.4||heart.progress>0||petals.active){
     gl.enable(gl.BLEND);
     un[12]=1;
-    ink(un);gl.drawElements(gl.TRIANGLES,num,gl.UNSIGNED_INT,0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,quick);
+    ink(un);
+    if(petals.active&&t>=4.4&&heart.progress===0){
+      for(let i=0;i<24;i+=8){
+        const start=petals.strokes[i+4],end=petals.strokes[i+5];
+        if(start<end)gl.drawElements(gl.TRIANGLES,(end-start)*6,gl.UNSIGNED_INT,start*24);
+      }
+    }else gl.drawElements(gl.TRIANGLES,cards.length,gl.UNSIGNED_INT,0);
     gl.disable(gl.BLEND);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null);
   glow(un);gl.drawArrays(gl.TRIANGLES,0,3);
+  const signal=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+  if(signal)submitted.push(signal);
+  return true;
  }
+ return Object.assign(render,{replace,letters});
 }
 let model,paint;
 function icon(id,label){let el=$('#'+id);el.title=label;el.setAttribute('aria-label',label)}
@@ -663,6 +602,8 @@ function syncAudio(){
  }else track.pause();
 }
 function play(go){
+ if(go&&gift.cover)return;
+ if(go){petals.stop();$('#tips').hidden=true}
  if(go)heart.cancelTap();
  if(go){if(t>=dur)t=0;view=null}
  playing=go;refTime=performance.now()-t*1000;
@@ -716,46 +657,71 @@ function makeLights(){
  };
 }
 const lights=makeLights();
-let lastGlint=0;
+let lastSecond=-1,lastCount=-1,lastPct=-1,lastStamp=0;
+const clockLabel=$('#clock'),quantityLabel=$('#quantity'),numberFormat=new Intl.NumberFormat('en-US');
+function updateTimeline(){
+ if(gift.playing)return;
+ const tt=t+.31*(1-smooth(t/3.6));
+ let lo=0,hi=model.launch.length;
+ while(lo<hi){let n=(lo+hi)>>1;if(model.launch[n]<=tt)lo=n+1;else hi=n}
+ const count=Math.round(mix(lo,model.launch.length,heart.progress));
+ if(lastCount!==count){quantityLabel.textContent=numberFormat.format(count);lastCount=count}
+ const pct=Math.round(1000*t/dur);
+ if(lastPct!==pct){seek.value=t;seek.style.setProperty('--pct',pct*.1+'%');lastPct=pct}
+ if(lastSecond!==Math.floor(t)){lastSecond=Math.floor(t);clockLabel.textContent='0:'+String(lastSecond).padStart(2,'0')}
+}
+function finish(){
+ t=dur;playing=false;track.pause();updateControls();
+ if(heart.automatic)heart.show(false);
+ else gift.tip();
+}
 function tick(now){
  frame=0;
  if(!ready)return;
- const changed=heart.update(now);
- if(playing&&!scrubbing){
-   t=sound&&!track.paused?min(dur,track.currentTime):min(dur,max(0,(now-refTime)/1000));
-   if(t>=dur){
-     playing=false;track.pause();updateControls();
-     if(heart.automatic)heart.show(false);
+ lastStamp=now;
+ const changed=heart.update(now),brush=petals.update(now);
+ const running=playing&&!scrubbing;
+ if(running){
+   let clock=max(0,(now-refTime)/1000);
+   // Use the display timestamp between audio clock samples, including 120 Hz.
+   if(sound&&!track.paused){
+     const delta=track.currentTime-clock;
+     const adjust=abs(delta)>.068?delta:delta*.12;
+     clock+=adjust;refTime-=adjust*1000;
    }
+   t=min(dur,max(t,clock));
+   if(t>=dur)finish();
  }
- const redraw=changed||dirty||playing||(!heart.open&&t>=dur);
- if(redraw){
-  paint();dirty=false;
-  const tt=t+.31*(1-smooth(t/3.6));
-  let lo=0,hi=model.launch.length;
-  while(lo<hi){let n=(lo+hi)>>1;if(model.launch[n]<=tt)lo=n+1;else hi=n}
-  $('#quantity').textContent=Math.round(mix(lo,model.launch.length,heart.progress)).toLocaleString('en-US');
-  seek.value=t;seek.style.setProperty('--pct',(100*t/dur)+'%');
-  $('#clock').textContent='0:'+String(Math.floor(t)).padStart(2,'0');
+ rhythm=reduced?{beat:0,light:.3,swell:0}:scoreAt(heart.open?dur+heart.seconds:t);
+ if(changed||brush||dirty||running){
+   dirty=paint()===false;
+   updateTimeline();
  }
- if(redraw||(heart.awake&&now-lastGlint>31)){
-   lastGlint=now;
+ // The settled mesh stays cached. Only paint the moving light layer.
+ if(!gift.cover){
    lights(t,view||camera(t));
    heart.draw(now);
  }
- if(!frame&&(playing&&!scrubbing||heart.awake))frame=requestAnimationFrame(tick);
+ if(!frame&&(dirty||playing&&!scrubbing||heart.awake||petals.active))frame=requestAnimationFrame(tick);
 }
 $('#toggle').onclick=()=>play(!playing);
 $('#restart').onclick=()=>{t=0;play(true)};
-$('#sound').onclick=()=>{sound=!sound;if(sound&&!playing)play(true);else{syncAudio();updateControls()}};
+$('#sound').onclick=()=>{sound=!sound;if(sound)scoreUnlock();else scoreStop();if(sound&&!playing)play(true);else{syncAudio();updateControls()}};
 $('#fit').onclick=()=>{view=null;requestDraw()};
-track.onended=()=>{if(sound&&playing)jump(dur)};
+track.onended=()=>{if(sound&&playing){finish();requestDraw()}};
 seek.oninput=()=>{t=+seek.value;refTime=performance.now()-t*1000;view=null;if(!scrubbing)syncAudio();requestDraw()};
 seek.onpointerdown=()=>{scrubbing=true;track.pause()};
 function releaseScrub(){if(scrubbing){scrubbing=false;jump(t)}}
 window.addEventListener('pointerup',releaseScrub);
 window.addEventListener('pointercancel',releaseScrub);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)play(false)});
+let interrupted=false;
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){
+   interrupted=playing;
+   if(playing)play(false);
+   scoreStop();
+ }else if(interrupted&&!heart.open&&!gift.cover){interrupted=false;play(true)}
+});
 function take(){
  if(!view)view=camera(t);
  if(playing)play(false);
@@ -808,17 +774,23 @@ function start(){
  if(g.n===2)focusAt(drag.cam,g.x,g.y);
 }
 cv.onpointerdown=e=>{
- if(!ready||heart.open)return;
+ if(!ready||heart.open||gift.playing||gift.cover)return;
  const playingBefore=playing;
  heart.cancelTap();
  take();cv.setPointerCapture(e.pointerId);
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});start();drag.wasPlaying=playingBefore;
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});start();drag.wasPlaying=playingBefore;drag.pressed=performance.now();
+ if(drag.n===1&&!e.shiftKey&&e.button===0)drag.touch=petals.press(e.clientX,e.clientY);
+ if(drag.n===2)petals.stop();
 };
 cv.onpointermove=e=>{
- if(!pointers.has(e.pointerId))return;
+ if(!pointers.has(e.pointerId)){
+   if(!playing&&e.pointerType==='mouse'&&!pointers.size)petals.brush(e.clientX,e.clientY);
+   return;
+ }
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  const g=gesture(),dx=g.x-drag.x,dy=g.y-drag.y;
  if(abs(dx)+abs(dy)>4||g.n===2)drag.moved=true;
+ if(drag.touch){petals.brush(g.x,g.y);return}
  view=drag.cam.slice();
  if(g.n===2||e.shiftKey||e.buttons===2){
   if(g.n===2)magnify(view,drag.dist/g.dist,drag.x,drag.y);
@@ -832,8 +804,8 @@ cv.onpointermove=e=>{
 function release(e){
  if(!pointers.delete(e.pointerId))return;
  if(pointers.size){start();drag.moved=true;return}
- if(usingSoftware&&drag.moved)requestDraw();
- if(!drag.moved&&e.type==='pointerup'){
+ if(drag.moved)requestDraw();
+ if(!drag.moved&&e.type==='pointerup'&&(!drag.touch||performance.now()-drag.pressed<300)){
    let now=performance.now();
    if(now-prevTap<330&&prevTap){
     if(view[3]<1.1)view=null;
@@ -848,13 +820,17 @@ function release(e){
 cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=release;
 cv.oncontextmenu=e=>e.preventDefault();
 cv.onwheel=e=>{
- if(!ready||heart.open)return;
+ if(!ready||heart.open||gift.playing||gift.cover)return;
  heart.cancelTap();e.preventDefault();take();let now=performance.now();
  if((!wheelAt||now-wheelAt>350)&&e.deltaY<0)focusAt(view,e.clientX,e.clientY);
  wheelAt=now;magnify(view,Math.exp(max(-.48,min(.48,e.deltaY*.0018))),e.clientX,e.clientY);requestDraw();
 };
 window.addEventListener('keydown',e=>{
- if(!ready||heart.modal||e.altKey||e.ctrlKey||e.metaKey||e.target===seek)return;
+ if(!ready||gift.cover||document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey||e.target===seek)return;
+ if(gift.playing){
+   if(!heart.open&&['Escape','ArrowRight'].includes(e.key))gift.skip();
+   return;
+ }
  if(heart.open){
    if(e.key==='Escape')heart.hide();
    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();heart.cycle(e.key==='ArrowRight'?1:-1)}
@@ -866,18 +842,23 @@ window.addEventListener('keydown',e=>{
 });
 // Software rendering for browsers that cannot create a WebGL 2 context.
 // Reuse the same 3D mesh, UVs, camera, animation clock and gestures.
-function softwareRenderer(){
+let printMipmaps;
+function renderPrint(source,w,h){
  const canvas=document.createElement('canvas');
+ const draw=softwareRenderer({source,w,h,canvas});
+ draw();return canvas;
+}
+function softwareRenderer(print=null){
+ const canvas=print?.canvas||document.createElement('canvas');
  canvas.setAttribute('aria-hidden','true');
  canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
- cv.after(canvas);
- cv.style.opacity='0';
+ if(!print){cv.after(canvas);cv.style.opacity='0'}
  const ctx=canvas.getContext('2d',{alpha:false});
  const tex=document.createElement('canvas');
  tex.width=4096;tex.height=1024;
  const p=tex.getContext('2d',{willReadFrequently:true});
- const levels=[];
- for(let block=0;block<4;block++){
+ const levels=printMipmaps||[];
+ if(!printMipmaps)for(let block=0;block<4;block++){
    p.drawImage(masks[block],0,0);
    for(let level=0;level<8;level++){
      const w=4096>>level,h=1024>>level;
@@ -888,7 +869,7 @@ function softwareRenderer(){
    }
  }
  tex.width=tex.height=1;
- const V=model.verts;
+ printMipmaps=levels;
  let width=0,height=0,buffer,depth,sky,rgba;
  const x=new Float64Array(8),y=new Float64Array(8),z=new Float64Array(8);
  const u=new Float64Array(8),v=new Float64Array(8);
@@ -896,12 +877,12 @@ function softwareRenderer(){
  // On slower software renderers use a smaller buffer during playback.
  // Always restore the fine mesh for a paused frame or the final bloom.
  let resize=true,conserve=false,coarse=false;
- window.addEventListener('resize',()=>{resize=true;requestDraw()});
+ if(!print)window.addEventListener('resize',()=>{resize=true;requestDraw()});
  function size(){
    const w=cv.clientWidth||innerWidth,h=cv.clientHeight||innerHeight;
    const dpr=min(devicePixelRatio||1,2,sqrt((coarse?455000:860000)/(w*h)));
-   width=canvas.width=max(1,Math.round(w*dpr));
-   height=canvas.height=max(1,Math.round(h*dpr));
+   width=canvas.width=print?print.w:max(1,Math.round(w*dpr));
+   height=canvas.height=print?print.h:max(1,Math.round(h*dpr));
    buffer=ctx.createImageData(width,height);rgba=buffer.data;
    depth=new Float32Array(width*height);sky=new Uint8ClampedArray(rgba.length);
    for(let j=0,n=0;j<height;j++){
@@ -954,15 +935,18 @@ function softwareRenderer(){
  }
  function noise(s){s=s*.1031%1;s*=s+33.33;return (s*s*2)%1}
  return ()=>{
-   const start=performance.now(),moving=playing||scrubbing||pointers.size>0||heart.travelling;
+   const obj=print?print.source:model,V=obj.verts;
+   const start=performance.now(),moving=!print&&(playing||scrubbing||pointers.size>0||heart.travelling||petals.active||heart.morph>0&&heart.morph<1);
+   const morph=print?0:heart.morph,brushing=!print&&petals.active,brush=petals.strokes;
+   const stamp=print?dur:t,energy=print?1:.966+.115*rhythm.light+.061*rhythm.beat;
    const low=conserve&&moving;
    if(resize||coarse!==low){coarse=low;size()}
    depth.fill(0);rgba.set(sky);
-   const cam=view||camera(t),{right,up,dir}=basis(cam);
+   const cam=print?camera(dur,true):view||camera(t),{right,up,dir}=basis(cam);
    const frameWidth=cam[3]*max(1,width/height*1.23),d=cam[3]*1.48,lens=width*d/frameWidth;
-   const now=t+.31*(1-smooth(t/3.6)),soft=smooth((frameWidth-.68)/3.92);
+   const now=stamp+.31*(1-smooth(stamp/3.6)),soft=smooth((frameWidth-.68)/3.92);
    const close=frameWidth<2.4;
-   const reveal=heart.progress,radius=frameWidth*heart.radius/cv.clientWidth,rise=heart.rise;
+   const reveal=print?0:heart.progress,radius=frameWidth*heart.radius/cv.clientWidth,rise=heart.rise;
    const colour=smooth(reveal/.28);
    // Draw all landed phrases before the remaining airborne ones.
    for(let pass=reveal===1?1:0;pass<(now<4.4||reveal>0?2:1);pass++){
@@ -976,7 +960,7 @@ function softwareRenderer(){
          released=k;
          if(k>0){
            const off=m/160*6,arc=(1-k)*(3.9+seed*2.6),lift=sin(PI*k);
-           const c=cos(arc),s=sin(arc),shape=model.heart,sz=shape[off+3];
+           const c=cos(arc),s=sin(arc),shape=obj.heart,sz=shape[off+3];
            dxHeart=(shape[off]*c-shape[off+1]*s)*(k+lift*.80)*radius;
            dyHeart=((shape[off]*s+shape[off+1]*c)*(k+lift*.80)+rise*k)*radius;
            dzHeart=(shape[off+2]*k+lift*(seed-.47)*1.2)*radius;
@@ -989,11 +973,34 @@ function softwareRenderer(){
            sine=sin(turn)*tx+cos(turn)*ty;
            const bright=.18+.25*seed+.47*smooth((sz-.015)/.024);
            emission=bright*(1-lift*.49);
+           if(morph>0&&obj.type){
+             const f=smooth((morph-.18*seed)/.82),arc=sin(PI*f),ang=arc*(seed-.5)*4.4;
+             const cc=cos(ang),ss=sin(ang),unit=frameWidth*.5,type=obj.type;
+             const x=mix(dxHeart,type[off]*unit,f),y=mix(dyHeart,(type[off+1]+.055)*unit,f);
+             dxHeart=x*cc-y*ss;dyHeart=x*ss+y*cc;
+             dzHeart=mix(dzHeart,type[off+2]*unit,f)+arc*(seed-.45)*frameWidth*.21;
+             const tx=mix(letter*cosine,unit*type[off+3]*type[off+4],f);
+             const ty=mix(letter*sine,unit*type[off+3]*type[off+5],f);
+             letter=1;cosine=cc*tx-ss*ty;sine=ss*tx+cc*ty;
+             emission=mix(emission,.20+.23*seed,f)*(1-.3*arc);
+           }
          }
        }
        const flying=now<4.4&&land>now&&reveal<1;
        if((flying||free>.965)!==(pass===1))continue;
-       const open=smooth((now-5.37+max(0,kind))/2.65);
+       const open=smooth((now-5.37+max(0,kind)+(print?0:rhythm.swell*.101))/2.65);
+       let bend=0,scatter=0;
+       if(brushing&&!green){
+         const index=m/160;
+         for(let i=0;i<24;i+=8)if(index>=brush[i+4]&&index<brush[i+5]){
+           const a=m+40,b=m+100;
+           const x=.5*mix(V[a+4]+V[b+4],V[a]+V[b],open)-brush[i];
+           const y=.5*mix(V[a+5]+V[b+5],V[a+1]+V[b+1],open)-brush[i+1];
+           const z=.5*mix(V[a+6]+V[b+6],V[a+2]+V[b+2],open)-brush[i+2];
+           bend=brush[i+3]*(1-smooth((sqrt(x*x+y*y+z*z)-.08)/(brush[i+6]-.08)));
+           scatter=smooth((bend-.12)/.82);
+         }
+       }
        let fly=0,light=1,ox=0,oy=0,oz=0,sz=0;
        if(flying){
          const s=noise(seed*1087.27),h=noise(seed*77.22),zz=noise(seed*2918.77);
@@ -1006,9 +1013,15 @@ function softwareRenderer(){
          light=mix(1,(.023+.23*zz*zz+.79*near)*smooth((f-.05)/.44),fly);
          sz=(.013+.021*zz+.145*near)*(.78+.28*h);
        }
-       light=mix(light,emission,free);
+       light=energy*mix(light,emission,free);
+       if(bend>0){
+         const lift=scatter*(.32+1.24*seed);
+         ox=cos(seed*67)*lift;oy=(sin(seed*67)+.61)*lift;oz=scatter+.28*bend;
+         sz=scatter*(.028+.078*seed**5);
+         light*=1+.58*bend;
+       }
        let homeX=0,homeY=0,homeZ=0;
-       if(free>0){
+       if(free>0||scatter>0){
          const a=m+40,b=m+100;
          homeX=.5*mix(V[a+4]+V[b+4],V[a]+V[b],open)-cam[0];
          homeY=.5*mix(V[a+5]+V[b+5],V[a+1]+V[b+1],open)-cam[1];
@@ -1021,13 +1034,14 @@ function softwareRenderer(){
        for(let col=0;col<=6;col+=stride)for(let j=col;j<=col+1;j++){
          const k=m+20*j;
          let X=mix(V[k+4],V[k],open)-cam[0],Y=mix(V[k+5],V[k+1],open)-cam[1],Z=mix(V[k+6],V[k+2],open)-cam[2];
-         if(free>0){X=mix(X,homeX,free);Y=mix(Y,homeY,free);Z=mix(Z,homeZ,free)}
+         if(free>0||scatter>0){X=mix(X,homeX,free+scatter);Y=mix(Y,homeY,free+scatter);Z=mix(Z,homeZ,free+scatter)}
          let sx=X*right[0]+Y*right[1]+Z*right[2],sy=X*up[0]+Y*up[1]+Z*up[2],szEye=X*dir[0]+Y*dir[1]+Z*dir[2];
          if(fly>0){
            sx=mix(sx,ox+.31*sx+sz*V[k+12]*V[k+15],fly);
            sy=mix(sy,oy+.53*sy-sz*V[k+13],fly);
            szEye=mix(szEye,oz+.20*szEye,fly);
          }
+         if(bend>0){sx+=ox+sz*V[k+12]*V[k+15];sy+=oy-sz*V[k+13];szEye+=oz}
          if(released>0){
            const gx=V[k+12]*V[k+15],gy=-V[k+13];
            sx=sx*(1-released)+dxHeart+letter*(cosine*gx-sine*gy);
@@ -1046,8 +1060,8 @@ function softwareRenderer(){
        const scale=(nz<0?-1:1)/sqrt(nx*nx+ny*ny+nz*nz+.00001);
        const diffuse=(-.43*nx+.76*ny+.58*nz)*scale;
        const lit=.84+.39*diffuse+.44*(1-nz*scale)**2;
-       fly=mix(fly,1,free);
-       air=pass===1&&fly>.01;
+       fly=mix(fly,1,free)+scatter*.96;
+       air=(pass===1&&fly>.01)||bend>.57;
        light*=1-1.94*fly*(1-fly);
        contrast=mix(1.32-.625*soft,1.3,fly);
        for(let j=0;j<6;j+=stride){
@@ -1056,6 +1070,10 @@ function softwareRenderer(){
          R=light*mix(lit*(V[p]+V[q])*.5,mix(green?.60:1,1,colour),fly);
          G=light*mix(lit*(V[p+1]+V[q+1])*.5,mix(green?1:.50,seed>.91?.76:.075+seed*.225,colour),fly);
          B=light*mix(lit*(V[p+2]+V[q+2])*.5,mix(green?.74:.67,seed>.91?.46:.19+seed*.055,colour),fly);
+         if(morph>0){
+           const gold=smooth((morph-.14)/.79);
+           G=mix(G,light*(.48+seed*.32),gold);B=mix(B,light*(.24+seed*.22),gold);
+         }
          base=(1-fly)*255*(.04+.526*soft+.29*edge)*(.16+.84*soft)*(green?.75:1);
          draw(j,j+stride,j+1);draw(j+1,j+stride,j+stride+1);
        }
@@ -1079,10 +1097,10 @@ cv.addEventListener('webglcontextlost',e=>{
  try{useSoftware();requestDraw()}catch{fail('Reload to restart the animation.')}
 });
 async function init(){
- await Promise.all(masks.map(image=>image.decode()));
- model=createRose(atlasMetrics);model.launch.sort((a,b)=>a-b);
+ [model]=await Promise.all([roseModel(atlasMetrics,heart.name,heart.language),...masks.map(image=>image.decode())]);
+ heart.refreshName();model.launch.sort((a,b)=>a-b);
  try{
-   const gl=cv.getContext('webgl2',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false});
+   const gl=cv.getContext('webgl2',{powerPreference:'high-performance',alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false});
    if(gl){
      paint=setup(gl,model);
      paint();
@@ -1092,10 +1110,12 @@ async function init(){
    if(usingSoftware)throw err;
    useSoftware();
  }
- ready=true;$('#allLang').disabled=false;
+ ready=true;$('#allLang').disabled=$('#wallpaper').disabled=false;
  $('#poster').hidden=true;$('footer').hidden=false;
- if(matchMedia('(pointer:fine)').matches)$('#hint').textContent='Drag to rotate　·　Scroll to zoom';
+
+ if(gift.cover){gift.begin();return}
  play(playing);
  if(reduced&&heart.automatic)heart.show(false);
 }
+window.addEventListener('hashchange',()=>location.reload());
 init().catch(err=>{console.error(err);fail('The rose could not load. Check your connection and reload the page.')});

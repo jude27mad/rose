@@ -40,21 +40,41 @@ function heartTargets(count){
 // The URL fragment carries an optional dedication, never part of a server request.
 function createHeartScene(){
  const hash=new URLSearchParams(location.hash.slice(1));
- const clean=s=>Array.from((s||'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,28).join('');
+ const clean=(s,n=28)=>Array.from((s||'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,n).join('');
  const shared=phrases.findIndex(([lang])=>lang===hash.get('lang'));
  let language=shared>=0?shared:1,name=clean(hash.get('to')),automatic=shared>=0;
+ let note=clean((hash.get('note')||'').replace(/\s+/gu,' '),120),finaleStart=0,forming=false;
+ const giftLink=!!name||!!note||hash.get('gift')==='1';
  let start=0,source=0,target=0,span=0,resume=false,finishTime=0,pausedForDialog=false;
  let pickingForName=false,draft=language,tapTimer,noticeTimer;
  const bar=$('#heartBar'),actions=$('#actions'),player=$('#player'),chooser=$('#chooser');
  const reveal=$('#reveal'),dedication=$('#dedication'),inscription=$('#inscription');
- const state={progress:0,travelling:false,radius:1,rise:0,
+ const card=$('#nameCard');
+ const state={giftLink,reset,edit,copy,notice,refreshName,
+   get name(){return name},get language(){return language},get note(){return note},
+   get seconds(){return finaleStart?max(0,(performance.now()-finaleStart)/1000):0},
+   get forming(){return forming},morph:0,progress:0,travelling:false,radius:1,rise:0,
    get open(){return this.travelling||this.progress>0},
-   get automatic(){return automatic},
-   get awake(){return this.travelling||(this.progress===1&&!reduced&&!chooser.open)},
+   get automatic(){return automatic||gift.playing},
+   get awake(){return this.travelling||forming||(this.progress===1&&!reduced&&!chooser.open)},
    show,hide,update,draw,resize,cancelTap,queueTap,cycle,
    get modal(){return chooser.open},
    get ready(){return this.progress===1&&!this.travelling}
  };
+ function reset(){
+   cancelTap();resume=false;target=source=state.progress=state.morph=finaleStart=0;
+   forming=state.travelling=false;
+   reveal.hidden=card.hidden=bar.hidden=true;actions.hidden=player.hidden=false;
+ }
+ let layout=0,word='';
+ function refreshName(){
+   if(!model)return;
+   const aspect=cv.clientWidth/max(1,cv.clientHeight);
+   if((model.type||!name)&&word===name&&abs(layout-aspect)<.015)return;
+   layout=aspect;word=name;
+   model.type=name?nameTargets(name,model.launch.length,aspect):null;
+   paint?.letters?.(model.type);
+ }
  function cancelTap(){clearTimeout(tapTimer)}
  function queueTap(wasPlaying){
    cancelTap();
@@ -63,6 +83,10 @@ function createHeartScene(){
  function show(autoresume=playing){
    if(!ready||target===1)return;
    automatic=false;
+   petals.stop();
+   $('#skip').hidden=$('#tips').hidden=true;
+   finaleStart=performance.now();forming=!!name&&!reduced;
+   if(sound)scoreFinale();
    resume=autoresume;
    play(false);
    pointers.clear();
@@ -70,50 +94,74 @@ function createHeartScene(){
  }
  function hide(){
    if(target===0)return;
+   forming=false;finaleStart=0;scoreStop();gift.leave();card.hidden=true;
    transition(0);
  }
  function transition(to){
    cancelTap();clearTimeout(noticeTimer);$('#notice').textContent='';
    start=performance.now();target=to;source=state.progress;
-   span=reduced?0:(to?2650:2120)*abs(source-target);
+   span=reduced?0:(to?2775:2120)*abs(source-target);
    state.travelling=true;
    if(to){
      const focus=player.contains(document.activeElement)||actions.contains(document.activeElement);
-     actions.hidden=player.hidden=true;bar.hidden=false;
+     actions.hidden=player.hidden=true;bar.hidden=gift.playing;
      if(focus)$('#goBack').focus({preventScroll:true});
    }else reveal.hidden=true;
    requestDraw();
  }
  function update(now){
-   if(!state.travelling)return false;
+   if(!state.travelling){
+     if(state.progress!==1||!forming)return false;
+     const elapsed=(now-finaleStart)*.001;
+     const prev=state.morph;
+     state.morph=smooth((elapsed-4.16)/1.39)*(1-smooth((elapsed-8.32)/1.55));
+     if(state.morph!==prev){
+       reveal.style.opacity=String(1-smooth(state.morph*3));
+       reveal.style.visibility=state.morph>.4?'hidden':'';
+       card.hidden=state.morph<.66;
+       card.style.opacity=String(smooth((state.morph-.66)/.34));
+       $('#letter').hidden=true;
+     }
+     if(elapsed>=9.87){
+       forming=false;state.morph=0;card.hidden=true;
+       reveal.style.opacity='';reveal.style.visibility='';
+       gift.end();
+     }
+     return prev!==state.morph;
+   }
    const q=span?sat((now-start)/span):1;
-   state.progress=mix(source,target,q);
+   state.progress=mix(source,target,q);if(!target)state.morph=0;
    if(q<1)return true;
    state.progress=target;
    state.travelling=false;
    finishTime=now;
    if(target){
      say();
+     reveal.style.opacity='';reveal.style.visibility='';
      reveal.hidden=false;
+     if(!forming)gift.end();
      if(!reduced&&reveal.animate)reveal.animate([{opacity:0,filter:'blur(6px)'},{opacity:1,filter:'blur(0)'}],{duration:540,easing:'ease-out'});
    }else{
      const focus=bar.contains(document.activeElement);
      bar.hidden=true;actions.hidden=player.hidden=false;
      if(focus)$('#showHeart').focus({preventScroll:true});
-     if(resume&&t<dur)play(true);
+     state.morph=0;
+     if(resume&&t<dur)play(true);else if(t>=dur)gift.tip();
    }
    return true;
  }
  function resize(){
    const w=cv.clientWidth,h=cv.clientHeight;
-   const radius=max(1,min(w*.458,h*(h<550?.304:.345)));
-   const offset=min(h*.068,56);
+   const radius=max(1,min(w*.458,h*(note?(h<550?.225:.278):h<550?.304:.345)));
+   const offset=note?min(.12*h,120):min(h*.068,56);
+   reveal.classList.toggle('withNote',!!note);
    state.radius=radius;state.rise=offset/radius;
    reveal.style.setProperty('--heart-y',(h*.5-offset)+'px');
    reveal.style.setProperty('--heart-size',(radius*2)+'px');
    const barHeight=(h<550?44:54)+max(14,min(42,h*.038));
    $('#languageRow').style.top=min(radius*1.205,h*.5+offset-barHeight-29)+'px';
    if(state.progress===1)say();
+   if(ready){if(!gift.cover)refreshName();gift.refresh();requestDraw()}
  }
  function say(){
    const [lang,text]=phrases[language];
@@ -138,13 +186,18 @@ function createHeartScene(){
    inscription.style.width=min((name?.916:.992)*r,aspect*r*.292)+'px';
    inscription.style.top=(name?.042:-.032)*r+'px';
    inscription.setAttribute('aria-label',lang+' — '+text);
+   if(name){
+     const text=new Image();
+     text.alt=phrases[language][1];text.src=inscription.toDataURL();
+     card.replaceChildren(text);
+   }
    const label=min(24,r*.088);
    pen.font='italic '+label+'px Georgia,serif';
    const measured=pen.measureText(dedication.textContent).width;
    dedication.style.fontSize=label*min(1,.88*r/max(measured,1))+'px';
  }
  function cycle(diff){
-   if(!state.ready)return;
+   if(!state.ready||gift.playing)return;
    language=(language+diff+phrases.length)%phrases.length;
    say();
    if(!reduced&&inscription.animate)inscription.animate([{opacity:.08,filter:'blur(5px)'},{opacity:1,filter:'blur(0)'}],{duration:310});
@@ -157,25 +210,8 @@ function createHeartScene(){
    pausedForDialog=false;
  }
  const list=$('#list'),find=$('#find'),input=$('#name');
- const order=phrases.map((p,i)=>i).sort((a,b)=>phrases[a][0].localeCompare(phrases[b][0],'en'));
- function results(){
-   const cleanSearch=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
-   const filter=cleanSearch(find.value.trim());
-   const current=pickingForName?draft:language;
-   list.replaceChildren();
-   for(const id of [current,...order.filter(i=>i!==current)]){
-     const [lang,text]=phrases[id];
-     if(filter&&!cleanSearch(lang+' '+text).includes(filter))continue;
-     const b=document.createElement('button'),small=document.createElement('span');
-     b.textContent=lang;b.setAttribute('aria-pressed',String(id===current));
-     small.textContent=text;small.dir='auto';b.append(small);
-     b.onclick=()=>select(id);list.append(b);
-   }
-   if(!list.childElementCount){
-     const p=document.createElement('p');p.textContent='No matching language.';list.append(p);
-   }
-   list.scrollTop=0;
- }
+ const renderLanguages=setupLanguages(list,find,select);
+ const results=()=>renderLanguages(pickingForName?draft:language);
  function pane(which){
    const edit=which==='edit',pick=which==='list';
    $('#dialogTitle').textContent=edit?'Personalize your rose':pick?'Choose a language':'Copy link';
@@ -206,45 +242,54 @@ function createHeartScene(){
  chooser.oncancel=e=>{e.preventDefault();dismiss()};
  chooser.onclick=e=>{if(e.target===chooser)closeSheet()};
  $('#allLang').onclick=$('#language').onclick=()=>{
-   if(!ready||state.travelling)return;
+   if(!ready||state.travelling||gift.pending)return;
    pickingForName=false;pane('list');
  };
  $('#showHeart').onclick=()=>show();
  $('#goBack').onclick=hide;
  $('#prevLang').onclick=()=>cycle(-1);
  $('#nextLang').onclick=()=>cycle(1);
- $('#personalize').onclick=()=>{
-   draft=language;input.value=name;pickingForName=true;pane('edit');
- };
+ function edit(){
+   if(!ready||gift.pending)return;
+   draft=language;input.value=name;$('#message').value=note;
+   pickingForName=true;pane('edit');
+ }
+ $('#personalize').onclick=$('#makeGift').onclick=edit;
  $('#pick').onclick=()=>pane('list');
  $('#nameForm').onsubmit=e=>{
-   e.preventDefault();name=clean(input.value);language=draft;say();closeSheet();
+   e.preventDefault();name=clean(input.value);language=draft;note=clean($('#message').value.replace(/\s+/gu,' '),120);
+   closeSheet(false);pausedForDialog=false;reset();resize();
+   gift.load().catch(()=>{fail('Could not create this rose. Reload to try again.')});
  };
  find.oninput=results;
- find.onkeydown=e=>{
-   if(e.key==='Enter'&&list.querySelector('button'))list.querySelector('button').click();
- };
- $('#copy').onclick=async()=>{
+ function notice(text){
+   $('#notice').textContent=text;
+   clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').textContent='',2250);
+ }
+ async function copy(){
+   pickingForName=false;
    const link=new URL(location.pathname,location.origin);
    const params=new URLSearchParams({lang:phrases[language][0]});
    if(name)params.set('to',name);
+   if(note)params.set('note',note);
+   params.set('gift','1');
    link.hash=params.toString();
    try{
     await navigator.clipboard.writeText(link.href);
-    $('#notice').textContent='Link copied';
-    clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').textContent='',2250);
+    notice('Link copied');
    }catch{
     $('#link').value=link.href;pane('copy');
    }
  };
+ $('#copy').onclick=copy;
  let down;
  document.addEventListener('pointerdown',e=>{
-   if(state.ready&&e.target===cv)down=[e.clientX,e.clientY];
+   if(state.ready&&!gift.playing&&e.target===cv)down=[e.clientX,e.clientY];
  });
  document.addEventListener('pointerup',e=>{
    if(!down)return;
    const [x,y]=down;down=null;
-   if(!state.ready||e.target!==cv||abs(y-e.clientY)>80)return;
+   if(!state.ready||e.target!==cv||abs(y-e.clientY)>80||abs(e.clientX-x)<36)return;
    cycle(e.clientX-x>36?-1:1);
  });
  document.addEventListener('pointercancel',()=>down=null);
@@ -283,7 +328,7 @@ function makeEffects(){
    pen.quadraticCurveTo(x,y,x,y+1.35*size);
    pen.quadraticCurveTo(x,y,x-size,y);pen.fill();
  }
- const count=320,path=Array.from({length:count},(_,i)=>heartCurve(2*PI*i/count));
+ const count=188,path=Array.from({length:count},(_,i)=>heartCurve(2*PI*i/count));
  let seed=79;
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const flecks=Array.from({length:255},()=>[random()*2*PI,random(),random(),random()]);
@@ -316,6 +361,7 @@ function makeEffects(){
    const w=cv.clientWidth,h=cv.clientHeight,R=scene.radius;
    const q=scene.progress;
    if(q===0){
+     if(petals.active)petals.draw(now,pen,w,h);
      if(!view&&!reduced&&t>=2.4&&t<8.4){
        const f=(t-2.4)/6;
        comet(camera(t),f,smooth(f*6)*smooth((1-f)*6),w,h);
@@ -323,10 +369,19 @@ function makeEffects(){
      pen.restore();return;
    }
    const seconds=reduced?0:scene.travelling?(q-1)*2.65:max(0,(now-finished)*.001);
-   const a=smooth((q-.41)/.56),cx=w*.5,cy=h*.5-scene.rise*R;
-   const phase=(seconds+2.18)%2.18;
-   const beat=exp(-(((phase-.22)*10)**2))+.59*exp(-(((phase-.50)*12)**2));
-   const pulse=1+.023*beat;
+   const a=smooth((q-.41)/.56)*(1-smooth(scene.morph*1.5)),cx=w*.5,cy=h*.5-scene.rise*R;
+   const beat=reduced?0:rhythm.beat;
+   const pulse=1+.033*beat;
+   if(scene.morph>0){
+     const scatter=sin(PI*scene.morph),mid=h*.475;
+     for(let i=0;i<110;i++){
+       const [p,f,z,g]=flecks[i];
+       const px=w*(.5+.47*cos(p+seconds*.024)*f),py=mid+min(w*.39,h*.32)*sin(p)*z;
+       const k=scene.morph*(.44+.38*cos(seconds*1.8+g*10));
+       if(i%29===0)star(px,py,8,k);
+       else spark(px,py,3+f*11+scatter*8,k*.64);
+     }
+   }
    // Twin spirals of pulsing light pass through the cloud of phrases.
    if(a>0){
     for(let i=0;i<count;i++){
@@ -336,8 +391,8 @@ function makeEffects(){
       const other=path[(i+1)%count];
       const speed=min(1.1,50*Math.hypot(other[0]-x,other[1]-y));
       const light=(.64+.22*sin(theta*2-seconds*3.1)+.35*beat)*speed;
-      spark(cx+x*r,cy-y*r,R*.455,a*light*.044,red);
-      if(i%2===0)spark(cx+x*r,cy-y*r,R*.091,a*light*.193,pink);
+      spark(cx+x*r,cy-y*r,R*.455,a*light*.071,red);
+      if(i%2===0)spark(cx+x*r,cy-y*r,R*.091,a*light*.28,pink);
     }
     for(let j=0;j<3;j++){
      const u=seconds*(j===2?-.63:.69)+2.094*j;
@@ -365,11 +420,11 @@ function makeEffects(){
        if(i===0)star(px,py,R*.076,alpha);
      }
    }
-   for(const [angle,f,z,g] of flecks){
+   if(scene.morph<.74)for(const [angle,f,z,g] of flecks){
      const theta=angle+(q-1)*3.7+seconds*(.044+.11*f);
      const [x,y]=heartCurve(theta);
      const r=R*(.80+.34*f+.064*sin(angle*6+seconds+z*8)+sin(PI*q)*g)*pulse;
-     const light=(.5+.49*cos(seconds*(2+g*2)+angle*3+f*11))*(.2+.8*z)*smooth(q/.34);
+     const light=(.5+.49*cos(seconds*(2+g*2)+angle*3+f*11))*(.2+.8*z)*smooth(q/.34)*(1-smooth(scene.morph*1.4));
      const px=cx+r*x,py=cy-r*y;
      if(g>.96)star(px,py,R*.024,light);
      else spark(px,py,R*(.014+.04*g),light,g<.27?pink:gold);

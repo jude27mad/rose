@@ -1,0 +1,139 @@
+'use strict';
+
+// Keep model construction off the animation thread. Local file previews
+// and restricted browsers can still use the same generator synchronously.
+function roseModel(atlas,name,language){
+ const build=()=>createRose(atlas,name,language);
+ if(!window.Worker||location.protocol==='file:')return Promise.resolve(build());
+ return new Promise(resolve=>{
+   let worker;
+   function fallback(){worker?.terminate();resolve(null)}
+   try{
+     worker=new Worker('./grow.js?v=5');
+     worker.onerror=fallback;
+     worker.onmessage=e=>{worker.terminate();resolve(e.data)};
+     worker.postMessage({atlas,name,language});
+   }catch{fallback()}
+ }).then(data=>data||build());
+}
+
+function setupGifts(){
+ const cover=$('#invitation'),open=$('#openGift'),quiet=$('#quiet'),preview=$('#preview'),
+       letter=$('#letter'),ending=$('#ending'),skip=$('#skip'),tips=$('#tips');
+ let preparing=false,showing=false,viewing=false,own=false,sequence=0;
+ const state={
+   get playing(){return showing},
+   get cover(){return !cover.hidden},
+   get recipient(){return viewing},
+   get pending(){return preparing},
+   get preview(){return own},
+   invite,begin,end,refresh,load,tip,leave,skip:skipIntro
+ };
+ function invite(editing=false){
+   own=editing;viewing=showing=false;preparing=true;
+   scoreStop();playing=false;track.pause();view=null;
+   document.body.classList.add('cinema');
+   cover.hidden=false;letter.hidden=preview.hidden=ending.hidden=skip.hidden=quiet.hidden=true;
+   open.textContent='Opening…';open.disabled=true;
+   $('main').inert=true;
+   $('#heartBar').hidden=true;
+   heart.reset();
+ }
+ function begin(){
+   preparing=false;
+   open.disabled=false;open.textContent='Open with sound';
+   quiet.hidden=false;preview.hidden=!own;
+ }
+ async function load(){
+   const serial=++sequence;
+   invite(true);
+   const fresh=await roseModel(atlasMetrics,heart.name,heart.language);
+   if(serial!==sequence)return;
+   model=fresh;
+   model.launch.sort((a,b)=>a-b);
+   t=reduced?dur:0;
+   petals.stop();
+   heart.refreshName();
+   paint.replace?.(model);
+   requestDraw();begin();
+ }
+ function start(withSound){
+   if(preparing)return;
+   heart.reset();
+   $('main').inert=false;
+   viewing=showing=true;
+   sound=withSound;
+   if(sound)scoreUnlock();
+   cover.hidden=letter.hidden=ending.hidden=true;
+   document.body.classList.add('cinema');
+   skip.hidden=true;
+   if(reduced){
+     t=dur;heart.show(false);
+   }else{
+     t=0;play(true);
+     if(cover.animate)$('main').animate([{opacity:0},{opacity:1}],{duration:540});
+   }
+ }
+ function skipIntro(){
+   if(!showing||heart.open)return;
+   t=dur;view=null;skip.hidden=true;
+   heart.show(false);
+ }
+ function end(){
+   showing=false;skip.hidden=true;
+   document.body.classList.remove('cinema');
+   $('#heartBar').hidden=viewing&&!own;
+   ending.hidden=!viewing||own;
+   $('#wallpaper').hidden=viewing&&!own;
+   updateTimeline();refresh();
+   if(viewing&&!reduced){
+     for(const el of [letter,$('header'),$('footer'),$('#languageRow')])
+       if(!el.hidden&&el.animate)el.animate([{opacity:0},{opacity:1}],{duration:850,easing:'ease-out'});
+   }
+ }
+ function refresh(){
+   letter.textContent=heart.note;
+   letter.hidden=!heart.note||!heart.ready||showing||heart.morph>0;
+   if(!letter.hidden){
+     const bottom=innerHeight*.5+(1.12-heart.rise)*heart.radius;
+     const available=max(38,$('footer').getBoundingClientRect().top-bottom-12);
+     letter.style.top=bottom+'px';letter.style.maxHeight=available+'px';
+     let size=min(24,max(16,min(innerHeight,innerWidth)*.043));
+     letter.style.fontSize=size+'px';
+     while(letter.scrollHeight>available&&size>13)letter.style.fontSize=(--size)+'px';
+   }
+ }
+ function leave(){
+   showing=viewing=false;
+   $('#wallpaper').hidden=false;
+   skip.hidden=letter.hidden=ending.hidden=true;
+   document.body.classList.remove('cinema');
+ }
+ function tip(){
+   if(heart.open||viewing||reduced||tips.dataset.done)return;
+   tips.hidden=false;tips.classList.add('lit');tips.dataset.done='1';
+   setTimeout(()=>{tips.classList.remove('lit');setTimeout(()=>tips.hidden=true,640)},3600);
+ }
+ open.onclick=()=>start(true);
+ quiet.onclick=()=>start(false);
+ skip.onclick=skipIntro;
+ $('#again').onclick=()=>{scoreStop();start(sound)};
+ $('#explore').onclick=()=>heart.hide();
+ $('#exitPreview').onclick=()=>{
+   cover.hidden=true;$('main').inert=false;
+   leave();t=dur;view=null;play(false);tip();
+ };
+ $('#editPreview').onclick=()=>heart.edit();
+ $('#copyPreview').onclick=()=>heart.copy();
+ cv.addEventListener('pointerup',()=>{if(showing&&!heart.open)skip.hidden=!skip.hidden});
+ $('#save').onclick=$('#wallpaper').onclick=async()=>{
+   if(!ready||document.querySelector('dialog[open]'))return;
+   const resume=playing;
+   if(resume)play(false);
+   try{await saveWallpaper(model,heart.name,heart.language)}
+   catch{heart.notice('Could not save wallpaper')}
+   if(resume&&!heart.open)play(true);
+   requestDraw();
+ };
+ return state;
+}
