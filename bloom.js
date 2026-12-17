@@ -66,7 +66,71 @@ function createRose(atlas,name='',language=1){
    }
    return bag.pop()
  }
+ // Each pair of rows shares a single polyline. Extra samples on the longer
+ // row subdivide its segments exactly, so the two edges stay together at
+ // every stage of the bud opening. UVs and timing remain per phrase.
+ const normals=new Int8Array(total*per*8);
+ function normal(at,u,v,o,p){
+   const du=u>.998?-.001:.001,dv=v>.998?-.001:.001;
+   const a=at(u+du,v,o),b=at(u,v+dv,o);
+   const x=a[0]-p[0],y=a[1]-p[1],z=a[2]-p[2];
+   const i=b[0]-p[0],j=b[1]-p[1],k=b[2]-p[2];
+   const nx=y*k-z*j,ny=z*i-x*k,nz=x*j-y*i;
+   const scale=127*Math.sign(du*dv)/max(1e-14,sqrt(nx*nx+ny*ny+nz*nz));
+   return [nx*scale,ny*scale,nz*scale];
+ }
+ function join(rows,at,paint){
+   function edge(row,side){
+     const ids=[],positions=[];
+     for(let i=0;i<row.count;i++){
+       const base=row.base+per*i+side;
+       for(let j=0;j<seg;j++){
+         ids.push(base+j*2);
+         positions.push(row.us[i*seg+j]);
+       }
+     }
+     ids.push(row.base+per*row.count-2+side);
+     positions.push(1);
+     return {ids,positions};
+   }
+   for(let y=0;y<=rows.length;y++){
+     const lower=y>0?edge(rows[y-1],1):null;
+     const upper=y<rows.length?edge(rows[y],0):null;
+     const a=lower||upper,b=upper||lower;
+     const n=min(a.ids.length,b.ids.length)-1,v=y/rows.length;
+     let prevA=0,prevB=0,last;
+     for(let i=0;i<=n;i++){
+       const ai=Math.round(i*(a.ids.length-1)/n),bi=Math.round(i*(b.ids.length-1)/n);
+       const u=mix(i/n,(a.positions[ai]+b.positions[bi])*.5,.56);
+       const po=at(u,v,1),pc=at(u,v,0);
+       const q=[...po,...pc,...normal(at,u,v,1,po),...normal(at,u,v,0,pc),...paint(u,v)];
+       writeEdge(a,prevA,ai,last||q,q);
+       if(a!==b)writeEdge(b,prevB,bi,last||q,q);
+       last=q;prevA=ai;prevB=bi;
+     }
+   }
+   function writeEdge(row,first,end,from,to){
+     for(let i=first===end?end:first+1;i<=end;i++){
+       const f=first===end?1:(i-first)/(end-first),id=row.ids[i],p=id*20;
+       for(let k=0;k<3;k++){
+         verts[p+k]=mix(from[k],to[k],f);verts[p+4+k]=mix(from[k+3],to[k+3],f);
+         normals[id*8+k]=Math.round(mix(from[k+6],to[k+6],f));
+         normals[id*8+k+4]=Math.round(mix(from[k+9],to[k+9],f));
+       }
+       for(let k=0;k<4;k++)verts[p+16+k]=mix(from[k+12],to[k+12],f);
+       if(i%seg===0&&i<row.ids.length-1&&i){
+         const other=id-2;
+         for(let k=0;k<3;k++){
+           verts[other*20+k]=verts[p+k];verts[other*20+4+k]=verts[p+4+k];
+         }
+         for(let k=0;k<4;k++)verts[other*20+16+k]=verts[p+16+k];
+         normals.copyWithin(other*8,id*8,id*8+8);
+       }
+     }
+   }
+ }
  function surface(N,rows,type,at,paint,schedule,style=0,measure=at){
+  const strips=[];
   let widths=[],sum=0;
   for(let j=0;j<rows;j++){
     let v=(j+.5)/rows,prev=measure(0,v,1),w=0;
@@ -78,6 +142,8 @@ function createRose(atlas,name='',language=1){
     let v=(j+.5)/rows;
     upto+=widths[j];
     let n=j===rows-1?N-done:j+1+Math.round((N-rows)*upto/sum)-done; done+=n;
+    const us=[];
+    if(type>=0)strips.push({base:nv/20,count:n,us});
     let langs=Array.from({length:n},lang);
     if(style===1&&j>=17&&j<=19)langs[Math.floor(n/2)]=featured[j-17];
     let weights=langs.map(i=>(atlas[i][4]+.68)**.77);
@@ -107,7 +173,7 @@ function createRose(atlas,name='',language=1){
        if(j===Math.floor(rows*.5)+2||j===Math.floor(rows*.5)+1)selection.push([id,...at(u,v,1),u,v]);
       }
       let [ax,ay,aw,ah,ar]=atlas[id];
-      let seed=rand(),land=schedule(timingU,v,rand()),bright=.952+rand()*.092;
+      let seed=rand(),land=schedule(timingU,v,rand()),bright=.989+rand()*.022;
       if(style===1 && i===Math.floor(n/2) && j>=17 && j<=18)bright=1.3;
       const fillX=.914-(ar<3?.04:0);
       const focus=highlight&&style===1&&j===17&&i===Math.floor(n/2);
@@ -118,25 +184,30 @@ function createRose(atlas,name='',language=1){
       const base=nv/20;
       for(let k=0;k<=seg;k++){
        const s=k/seg,px=mix(left,right,s);
+       if(type>=0&&k<seg)us.push(px);
        for(let h=0;h<=1;h++){
-         // A narrow overlap seals seams between rows with different lengths.
-         const py=sat((j+h+(type>=0?(h-.5)*.115:0))/rows);
-         const a=at(px,py,1),b=type<0?a:at(px,py,0);
-         const rgba=paint(px,py);
-         if(focus){
-           rgba[0]=1.32;rgba[1]=.95;rgba[2]=.53;
-         }else if(!highlight&&style===1 && i===Math.floor(n/2) && j>=17 && j<=18){
-           rgba[0]+=.24;rgba[2]+=.19;
+         const py=sat((j+h+(type===-2?(h-.5)*.036:0))/rows);
+         if(type<0){
+           const a=at(px,py,1),rgba=paint(px,py);
+           const nn=normal(at,px,py,1,a);
+           const id=nv/20*8;
+           for(let d=0;d<3;d++){
+             normals[id+d]=normals[id+4+d]=Math.round(nn[d]);
+             verts[nv+d]=verts[nv+4+d]=a[d];
+           }
+           if(focus){
+             rgba[0]=1.32;rgba[1]=.95;rgba[2]=.53;
+           }else if(!highlight&&style===1 && i===Math.floor(n/2) && j>=17 && j<=18){
+             rgba[0]+=.24;rgba[2]+=.19;
+           }
+           for(let d=0;d<3;d++)verts[nv+16+d]=rgba[d]*bright;
+           verts[nv+19]=rgba[3];
          }
-         // Pack directly into the shared GPU/CPU buffer (eight vertices per phrase).
-         verts[nv]=a[0];verts[nv+1]=a[1];verts[nv+2]=a[2];verts[nv+3]=type;
-         verts[nv+4]=b[0];verts[nv+5]=b[1];verts[nv+6]=b[2];verts[nv+7]=land;
+         verts[nv+3]=type;verts[nv+7]=land;
          verts[nv+8]=(ax+aw*.5)/4096;verts[nv+9]=(ay+ah*.5)/4096;
          verts[nv+10]=aw/4096;verts[nv+11]=ah/4096;
          verts[nv+12]=(s-.5)/fillX;verts[nv+13]=(.5-h)/fillY;
          verts[nv+14]=seed;verts[nv+15]=ar;
-         verts[nv+16]=rgba[0]*bright;verts[nv+17]=rgba[1]*bright;
-         verts[nv+18]=rgba[2]*bright;verts[nv+19]=rgba[3];
          nv+=20;
        }
        if(k<seg){let p=base+k*2;idx.set([p,p+2,p+1,p+1,p+2,p+3],ni);ni+=6}
@@ -144,6 +215,7 @@ function createRose(atlas,name='',language=1){
       count++;launch.push(land);langIDs.push(id)
     }
   }
+  if(type>=0)join(strips,at,paint);
  }
  // Each petal has a cupped body and a lip which rolls over as it opens.
  // The six outer whorls unfurl around a narrow central spiral.
@@ -245,5 +317,5 @@ function createRose(atlas,name='',language=1){
   },(u,v)=>[.235,.68,.405,.15],(u,v,w)=>.58+2.95*w**1.6);
  }
  if(count!==total||ni!==idx.length||nv!==verts.length)throw Error('Geometry count');
- return {verts,idx,launch,langIDs,selection,petalRanges,heart:heartTargets(total)}
+ return {verts,idx,normals,launch,langIDs,selection,petalRanges,heart:heartTargets(total)}
 }

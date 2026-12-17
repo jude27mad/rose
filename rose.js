@@ -81,6 +81,9 @@ layout(location=7) in vec3 origin;
 layout(location=8) in vec3 closedOrigin;
 layout(location=9) in vec4 scriptPos;
 layout(location=10) in vec2 scriptDir;
+layout(location=11) in vec3 openNormal;
+layout(location=12) in vec3 budNormal;
+out vec3 normalEye;
 uniform vec4 u[12];
 out vec2 st;
 out vec3 eye;
@@ -202,6 +205,9 @@ void main(){
  gl_Position=vec4(v.x*unit,v.y*unit*u[0].y,d-.0625,d);
  st=local.xy;
  eye=v;
+ vec3 n=mix(budNormal,openNormal,bloom);
+ normalEye=vec3(dot(n,right),dot(n,up),dot(n,view));
+ normalEye.xy=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*normalEye.xy;
  color=tint;
  atlasRect=rect;
  info=vec4(fly,light,opened.w,seed);
@@ -213,24 +219,40 @@ uniform vec4 u[12];
 uniform highp sampler2D atlas;
 in vec2 st;
 in vec3 eye;
+in vec3 normalEye;
 in vec4 color;
 in vec4 info;
 flat in vec4 atlasRect;
 out vec4 frag;
 void main(){
  vec2 coords=atlasRect.xy+atlasRect.zw*st;
+ vec2 footprint=max(fwidth(st),vec2(.0001));
+ // Fade at the glyph boundary within one pixel. A coarse atlas level can
+ // contain marks from nearby words, so don't use it to shade distant petals.
  float ink=texture(atlas,coords).r;
- vec3 norm=normalize(cross(dFdx(eye),dFdy(eye)));
- float diff=dot(normalize(vec3(-.43,.76,.58)),norm);
- float face=abs(dot(normalize(vec3(0.,0.,u[1].w)-eye),norm));
+ vec2 coverage=clamp((.5-abs(st))/footprint+.5,0.,1.);
+ ink*=coverage.x*coverage.y;
  float fly=info.x;
- if(max(abs(st.x),abs(st.y))>.5) ink=0.;
  float softness=smoothstep(.68,4.6,u[2].z);
- float lit=.74+.38*diff+.40*pow(1.-face,2.);
+ vec3 n=normalize(normalEye+vec3(0.,0.,.00001));
+ vec3 toward=normalize(vec3(0.,0.,u[1].w)-eye);
+ float facing=dot(toward,n);
+ // Let the lighting change continuously as a curled edge turns away.
+ n*=facing*inversesqrt(facing*facing+.008);
+ float rim=1.-abs(facing);
+ float diff=dot(vec3(-.422,.713,.56),n);
+ float lit=.765+.36*diff+.28*rim*rim;
  vec3 c=color.rgb*lit;
- float w=mix(.04,.485,softness);
- float film=(w+.237*color.w)*mix(.14,1.,softness);
- if(info.z<0.)film*=.72;
+ float film=(mix(.04,.555,softness)+.245*color.w)*mix(.14,1.,softness);
+ if(info.z<0.)film*=.73;
+ // Gentle light through the rolled lip, and a soft cool reflection on
+ // the shadowed side. Leave the close-up entirely to the lettering.
+ if(info.z>=0.){
+   float sheen=max(0.,dot(n,vec3(.56,.28,.78)));
+   sheen*=sheen;sheen*=sheen;
+   vec3 reflected=vec3(.065,.012,.033)*sheen+vec3(.16,.062,.033)*rim*rim;
+   c+=softness*reflected*(.14+color.w+.3*color.r);
+ }
  vec3 loose=info.z<0.?vec3(.60,1.,.74):vec3(1.,.50,.67);
  if(u[3].y>0.){
    vec3 fire=mix(vec3(1.,.075,.19),vec3(1.,.30,.245),info.w);
@@ -240,7 +262,11 @@ void main(){
  if(u[4].x>0.)loose=mix(loose,vec3(1.,.48+info.w*.32,.24+info.w*.22),smoothstep(.14,.93,u[4].x));
  if(u[5].x>0.&&fly>.0)loose=mix(loose,vec3(1.,.62,.32),info.w);
  c=mix(c,loose,fly)*u[4].w;
- float alpha=mix(film+ink*(1.16-.53*softness),ink*1.18,fly);
+ // Screen-space letter size controls contrast. Up close the text is
+ // sharp, at a distance fine strokes merge into the shaded surface.
+ float text=mix(1.16,.125,smoothstep(.022,.119,footprint.y));
+ text=min(text,mix(1.16,.15,softness));
+ float alpha=mix(film+ink*text,ink*1.18,fly);
  frag=vec4(c*info.y*alpha*(1.-1.94*fly*(1.-fly)),1.);
 }
 `,
@@ -260,15 +286,37 @@ in vec2 uv;
 out vec4 frag;
 void main(){
  vec2 q=uv-.5;q.y/=u[0].y;q*=max(1.,u[0].y);
+ // The high-resolution display pass filters across a silhouette only
+ // where there is a visible step. Keep fine lettering and flat tones sharp.
  vec2 px=vec2(1.)/u[0].zw;
- vec3 col=texture(art,uv).rgb;
- vec3 glow=vec3(0.);
- for(int j=0;j<8;j++){
-  float a=float(j)*2.4;
-  vec2 off=vec2(cos(a),sin(a))*(1.+float(j)*1.43)*px;
-  glow+=texture(art,uv+off).rgb;
+ vec3 center=texture(art,uv).rgb;
+ vec3 top=texture(art,uv+vec2(0.,px.y)).rgb;
+ vec3 bot=texture(art,uv-vec2(0.,px.y)).rgb;
+ vec3 east=texture(art,uv+vec2(px.x,0.)).rgb;
+ vec3 west=texture(art,uv-vec2(px.x,0.)).rgb;
+ vec3 luma=vec3(.42,.43,.15);
+ float c=dot(center,luma);
+ float t=dot(top,luma),b=dot(bot,luma),e=dot(east,luma),w=dot(west,luma);
+ float hi=max(c,max(max(t,b),max(e,w)));
+ float lo=min(c,min(min(t,b),min(e,w)));
+ vec3 near=(top+bot+east+west)*.25;
+ float contrast=hi-lo;
+ float filterStrength=smoothstep(.055,.19,contrast);
+ vec3 col=center;
+ if(filterStrength>.0){
+   vec2 tangent=vec2(b-t,e-w);
+   tangent/=max(.035,max(abs(tangent.x),abs(tangent.y)));
+   vec2 shift=.77*px*tangent;
+   vec3 along=(texture(art,uv+shift).rgb+texture(art,uv-shift).rgb)*.5;
+   float isolated=abs(c-dot(luma,near))/max(.0001,contrast);
+   vec3 softened=mix(along,near,smoothstep(.34,.8,isolated));
+   col=mix(center,softened,filterStrength*mix(.18,.62,smoothstep(.6,3.6,u[2].z)));
  }
- col=col*.997+glow*.023;
+ // Use a tighter central core than the halo so letters stay legible.
+ vec2 wide=px*clamp(min(u[0].z,u[0].w)*.006,2.,8.);
+ vec3 halo=texture(art,uv+wide).rgb+texture(art,uv-wide).rgb
+          +texture(art,uv+vec2(wide.y,-wide.x)).rgb+texture(art,uv-vec2(wide.y,-wide.x)).rgb;
+ col=col*1.02+near*.108+halo*.014;
  col+=vec3(.115,.018,.055)*exp(-3.*dot(q-vec2(0.,.17),q-vec2(0.,.17)))+vec3(.012,.005,.022);
  col+=.006*(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5);
  frag=vec4(col,1.);
@@ -442,6 +490,10 @@ function setup(gl,model){
  for(let j=0,k=0;j<cards.length;j+=6,k+=8)cards.set([k,k+6,k+1,k+1,k+6,k+7],j);
  const quick=buffer(gl.ELEMENT_ARRAY_BUFFER,cards);
  for(let i=0;i<5;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,80,i*16)}
+ const normals=buffer(gl.ARRAY_BUFFER,model.normals);
+ for(let i=0;i<2;i++){
+   gl.enableVertexAttribArray(i+11);gl.vertexAttribPointer(i+11,3,gl.BYTE,true,8,i*4);
+ }
  const dest=new Float32Array(model.heart.length*16);
  function fillDest(){
  for(let i=0;i<model.heart.length;i+=6){
@@ -481,6 +533,7 @@ function setup(gl,model){
  letters(model.type);
  function replace(fresh){
    model=fresh;fillDest();
+   gl.bindBuffer(gl.ARRAY_BUFFER,normals);gl.bufferSubData(gl.ARRAY_BUFFER,0,model.normals);
    gl.bindBuffer(gl.ARRAY_BUFFER,body);gl.bufferSubData(gl.ARRAY_BUFFER,0,model.verts);
    gl.bindBuffer(gl.ARRAY_BUFFER,home);gl.bufferSubData(gl.ARRAY_BUFFER,0,dest);
  }
@@ -493,6 +546,8 @@ function setup(gl,model){
  }
  const size=4096,strip=128;
  texture(0,gl.LINEAR);
+ const af=gl.getExtension('EXT_texture_filter_anisotropic');
+ if(af)gl.texParameterf(gl.TEXTURE_2D,af.TEXTURE_MAX_ANISOTROPY_EXT,min(4,gl.getParameter(af.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
  gl.texStorage2D(gl.TEXTURE_2D,13,gl.R8,size,size);
  const tmp=document.createElement('canvas');tmp.width=size;tmp.height=strip;
  const pen=tmp.getContext('2d',{willReadFrequently:true}),pixels=new Uint8Array(size*strip);
@@ -517,6 +572,8 @@ function setup(gl,model){
  }
  gl.blendFunc(gl.ONE,gl.ONE);gl.clearColor(0,0,0,0);gl.disable(gl.DITHER);
  let screenChanged=true,scale=1,prev=0,slow=0,fast=0,minDelta=16.67;
+ let renderW=0,renderH=0;
+ const limit=min(8192,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),gl.getParameter(gl.MAX_TEXTURE_SIZE));
  const un=new Float32Array(48);
  window.addEventListener('resize',()=>{screenChanged=dirty=true;requestDraw()});
  // Sample display cadence. Lower the pixel cost when animation misses
@@ -525,7 +582,7 @@ function setup(gl,model){
  const submitted=[];
  function render(){
   const now=lastStamp||performance.now(),dt=now-prev;prev=now;
-  const moving=playing||heart.travelling||pointers.size||petals.active||(heart.morph>0&&heart.morph<1);
+  const moving=playing||scrubbing||heart.travelling||pointers.size||petals.active||(heart.morph>0&&heart.morph<1);
   // Never build up a backlog of stale camera positions on a busy GPU.
   // Resting frames are always submitted at full quality.
   if(submitted.length>=2){
@@ -539,19 +596,25 @@ function setup(gl,model){
     minDelta=min(minDelta,dt);
     const goal=minDelta<10.5?8.34:16.67;
     if(dt>goal*1.38){slow++;fast=0}else{fast++;slow=max(0,slow-.33)}
-    if(slow>10&&scale>.56){scale=max(.56,scale*.82);slow=fast=0;screenChanged=true}
-    if(fast>160&&scale<1){scale=min(1,scale+.09);slow=fast=0;screenChanged=true}
+    if(slow>14&&scale>.68){scale=max(.68,scale*.87);slow=fast=0;screenChanged=true}
+    if(fast>240&&scale<1){scale=min(1,scale+.09);slow=fast=0;screenChanged=true}
   }
   if(low!==!!moving&&scale<1)screenChanged=true;
   low=!!moving;
   if(screenChanged){
     const width=cv.clientWidth||innerWidth,height=cv.clientHeight||innerHeight;
-    let dpr=min(devicePixelRatio||1,2.5,sqrt(2180000/(width*height)))*(low?scale:1);
-    cv.width=Math.round(width*dpr);cv.height=Math.round(height*dpr);
-    gl.viewport(0,0,cv.width,cv.height);
-    resize(cv.width,cv.height);screenChanged=false;
+    // Keep the onscreen backing store at display resolution. Only the
+    // offscreen pass changes resolution as frame time varies.
+    const dpr=min(max(1.35,devicePixelRatio||1),3.25,sqrt(4300000/(width*height)),limit/max(width,height));
+    const W=max(1,Math.round(width*dpr)),H=max(1,Math.round(height*dpr));
+    if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+    const movingScale=low?max(scale,min(1,1.35/dpr)):1;
+    const w=max(1,Math.round(W*movingScale)),h=max(1,Math.round(H*movingScale));
+    if(w!==renderW||h!==renderH){resize(w,h);renderW=w;renderH=h}
+    screenChanged=false;
   }
-  un.set(uniforms(t,cv.width,cv.height,view||camera(t)));
+  gl.viewport(0,0,renderW,renderH);
+  un.set(uniforms(t,renderW,renderH,view||camera(t)));
   un[16]=hasLetters?heart.morph:0;
   un[17]=rhythm.beat;un[18]=rhythm.swell;
   un[19]=.966+.115*rhythm.light+.061*rhythm.beat;
@@ -561,9 +624,10 @@ function setup(gl,model){
   un[14]=un[10]*heart.radius/cv.clientWidth;un[15]=heart.rise;
   gl.bindVertexArray(vao);gl.bindFramebuffer(gl.FRAMEBUFFER,target);
   gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  const simple=heart.progress===1||low&&scale<.74&&un[10]>3.8;
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,simple?quick:full);
-  if(heart.progress<1){ink(un);gl.drawElements(gl.TRIANGLES,simple?cards.length:num,gl.UNSIGNED_INT,0)}
+  if(heart.progress<1){
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,full);
+    ink(un);gl.drawElements(gl.TRIANGLES,num,gl.UNSIGNED_INT,0);
+  }
   gl.disable(gl.DEPTH_TEST);
   if(t<4.4||heart.progress>0||petals.active){
     gl.enable(gl.BLEND);
@@ -579,6 +643,7 @@ function setup(gl,model){
     gl.disable(gl.BLEND);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null);
+  gl.viewport(0,0,cv.width,cv.height);
   glow(un);gl.drawArrays(gl.TRIANGLES,0,3);
   const signal=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
   if(signal)submitted.push(signal);
@@ -633,7 +698,7 @@ function makeLights(){
  return (time,cam)=>{
   if(w!==cv.clientWidth||h!==cv.clientHeight){
    w=cv.clientWidth;h=cv.clientHeight;
-   const dpr=min(devicePixelRatio||1,2,sqrt(1500000/(w*h)));
+   const dpr=min(devicePixelRatio||1,2.5,sqrt(2080000/(w*h)));
    field.width=Math.round(w*dpr);field.height=Math.round(h*dpr);
    pen.scale(dpr,dpr);pen.globalCompositeOperation='lighter';
    let seed=319;
@@ -842,248 +907,6 @@ window.addEventListener('keydown',e=>{
 });
 // Software rendering for browsers that cannot create a WebGL 2 context.
 // Reuse the same 3D mesh, UVs, camera, animation clock and gestures.
-let printMipmaps;
-function renderPrint(source,w,h){
- const canvas=document.createElement('canvas');
- const draw=softwareRenderer({source,w,h,canvas});
- draw();return canvas;
-}
-function softwareRenderer(print=null){
- const canvas=print?.canvas||document.createElement('canvas');
- canvas.setAttribute('aria-hidden','true');
- canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
- if(!print){cv.after(canvas);cv.style.opacity='0'}
- const ctx=canvas.getContext('2d',{alpha:false});
- const tex=document.createElement('canvas');
- tex.width=4096;tex.height=1024;
- const p=tex.getContext('2d',{willReadFrequently:true});
- const levels=printMipmaps||[];
- if(!printMipmaps)for(let block=0;block<4;block++){
-   p.drawImage(masks[block],0,0);
-   for(let level=0;level<8;level++){
-     const w=4096>>level,h=1024>>level;
-     if(level)p.drawImage(tex,0,0,w*2,h*2,0,0,w,h);
-     const rgba=p.getImageData(0,0,w,h).data;
-     const mono=levels[level] || (levels[level]=new Uint8Array(w*w));
-     for(let i=0;i<w*h;i++)mono[block*w*h+i]=rgba[i*4];
-   }
- }
- tex.width=tex.height=1;
- printMipmaps=levels;
- let width=0,height=0,buffer,depth,sky,rgba;
- const x=new Float64Array(8),y=new Float64Array(8),z=new Float64Array(8);
- const u=new Float64Array(8),v=new Float64Array(8);
- let R,G,B,base,contrast,air,midU,midV,radiusU,radiusV;
- // On slower software renderers use a smaller buffer during playback.
- // Always restore the fine mesh for a paused frame or the final bloom.
- let resize=true,conserve=false,coarse=false;
- if(!print)window.addEventListener('resize',()=>{resize=true;requestDraw()});
- function size(){
-   const w=cv.clientWidth||innerWidth,h=cv.clientHeight||innerHeight;
-   const dpr=min(devicePixelRatio||1,2,sqrt((coarse?455000:860000)/(w*h)));
-   width=canvas.width=print?print.w:max(1,Math.round(w*dpr));
-   height=canvas.height=print?print.h:max(1,Math.round(h*dpr));
-   buffer=ctx.createImageData(width,height);rgba=buffer.data;
-   depth=new Float32Array(width*height);sky=new Uint8ClampedArray(rgba.length);
-   for(let j=0,n=0;j<height;j++){
-    const dy=(j-height*.5)/min(width,height)+.17;
-    for(let i=0;i<width;i++,n+=4){
-      const dx=(i-width*.5)/min(width,height),glow=exp(-3.1*dx*dx-2.9*dy*dy);
-      sky[n]=3+31*glow;sky[n+1]=1+5*glow;sky[n+2]=6+14*glow;sky[n+3]=255;
-    }
-   }
-   resize=false;
- }
- // Scan convert each triangle with a depth buffer and prefiltered type.
- function draw(a,b,c){
-   if(z[a]<=0||z[b]<=0||z[c]<=0)return;
-   const ax=x[a],ay=y[a],bx=x[b]-ax,by=y[b]-ay,cx=x[c]-ax,cy=y[c]-ay;
-   const area=bx*cy-cx*by;
-   if(abs(area)<.025)return;
-   let x0=max(0,Math.ceil(min(ax,x[b],x[c]))),x1=min(width-1,Math.floor(max(ax,x[b],x[c])));
-   let y0=max(0,Math.ceil(min(ay,y[b],y[c]))),y1=min(height-1,Math.floor(max(ay,y[b],y[c])));
-   if(x0>x1||y0>y1)return;
-   const ibx=cy/area,iby=-cx/area,icx=-by/area,icy=bx/area;
-   const bu=u[b]-u[a],cu=u[c]-u[a],bv=v[b]-v[a],cvv=v[c]-v[a];
-   const dd=max(abs(bu*ibx+cu*icx),abs(bu*iby+cu*icy),abs(bv*ibx+cvv*icx),abs(bv*iby+cvv*icy));
-   const lod=min(7,max(0,Math.floor(Math.log2(dd+.001)+.24)));
-   const tile=levels[lod],stride=4096>>lod,step=1/(1<<lod);
-   const tx=u[a],ty=v[a],za=z[a],bz=z[b]-za,cz=z[c]-za;
-   for(let j=y0;j<=y1;j++){
-     let b1=(x0-ax)*ibx+(j-ay)*iby,c1=(x0-ax)*icx+(j-ay)*icy;
-     let n=j*width+x0;
-     for(let i=x0;i<=x1;i++,n++,b1+=ibx,c1+=icx){
-       if(b1<0||c1<0||b1+c1>1)continue;
-       const inv=za+bz*b1+cz*c1;
-       if(inv<=depth[n]&&!air)continue;
-       const sx=tx+bu*b1+cu*c1,sy=ty+bv*b1+cvv*c1;
-       let ink=0;
-       if(abs(sx-midU)<=radiusU&&abs(sy-midV)<=radiusV){
-         const px=sx*step-.5,py=sy*step-.5;
-         const ix=px|0,iy=py|0,f=px-ix,g=py-iy,k=iy*stride+ix;
-         ink=((1-f)*tile[k]+f*tile[k+1])*(1-g)+((1-f)*tile[k+stride]+f*tile[k+stride+1])*g;
-       }
-       const lum=base+contrast*ink,ptr=n*4;
-       if(air){
-         rgba[ptr]+=lum*R;rgba[ptr+1]+=lum*G;rgba[ptr+2]+=lum*B;
-       }else{
-         depth[n]=inv;
-         rgba[ptr]=lum*R+7;rgba[ptr+1]=lum*G+2;rgba[ptr+2]=lum*B+6;
-       }
-     }
-   }
- }
- function noise(s){s=s*.1031%1;s*=s+33.33;return (s*s*2)%1}
- return ()=>{
-   const obj=print?print.source:model,V=obj.verts;
-   const start=performance.now(),moving=!print&&(playing||scrubbing||pointers.size>0||heart.travelling||petals.active||heart.morph>0&&heart.morph<1);
-   const morph=print?0:heart.morph,brushing=!print&&petals.active,brush=petals.strokes;
-   const stamp=print?dur:t,energy=print?1:.966+.115*rhythm.light+.061*rhythm.beat;
-   const low=conserve&&moving;
-   if(resize||coarse!==low){coarse=low;size()}
-   depth.fill(0);rgba.set(sky);
-   const cam=print?camera(dur,true):view||camera(t),{right,up,dir}=basis(cam);
-   const frameWidth=cam[3]*max(1,width/height*1.23),d=cam[3]*1.48,lens=width*d/frameWidth;
-   const now=stamp+.31*(1-smooth(stamp/3.6)),soft=smooth((frameWidth-.68)/3.92);
-   const close=frameWidth<2.4;
-   const reveal=print?0:heart.progress,radius=frameWidth*heart.radius/cv.clientWidth,rise=heart.rise;
-   const colour=smooth(reveal/.28);
-   // Draw all landed phrases before the remaining airborne ones.
-   for(let pass=reveal===1?1:0;pass<(now<4.4||reveal>0?2:1);pass++){
-     for(let m=V.length-160;m>=0;m-=160){
-       const kind=V[m+3],green=kind<0,land=V[m+7];
-       // The CPU path follows the same arc and release order as the shader.
-       let released=0,dxHeart=0,dyHeart=0,dzHeart=0,letter=0,free=0,emission=0,cosine=1,sine=0;
-       const seed=V[m+14];
-       if(reveal>0){
-         const k=smooth((reveal-.21*seed-.13*(1-max(0,kind)))/.65);
-         released=k;
-         if(k>0){
-           const off=m/160*6,arc=(1-k)*(3.9+seed*2.6),lift=sin(PI*k);
-           const c=cos(arc),s=sin(arc),shape=obj.heart,sz=shape[off+3];
-           dxHeart=(shape[off]*c-shape[off+1]*s)*(k+lift*.80)*radius;
-           dyHeart=((shape[off]*s+shape[off+1]*c)*(k+lift*.80)+rise*k)*radius;
-           dzHeart=(shape[off+2]*k+lift*(seed-.47)*1.2)*radius;
-           letter=sz*(1+.49*lift)*smooth(k/.094)*radius;
-           free=smooth(k/.105);
-           const tilt=smooth((k-.36)/.64);
-           const turn=lift*(.45+seed*.54)*(shape[off]*c-shape[off+1]*s);
-           const tx=mix(1,shape[off+4],tilt),ty=shape[off+5]*tilt;
-           cosine=cos(turn)*tx-sin(turn)*ty;
-           sine=sin(turn)*tx+cos(turn)*ty;
-           const bright=.18+.25*seed+.47*smooth((sz-.015)/.024);
-           emission=bright*(1-lift*.49);
-           if(morph>0&&obj.type){
-             const f=smooth((morph-.18*seed)/.82),arc=sin(PI*f),ang=arc*(seed-.5)*4.4;
-             const cc=cos(ang),ss=sin(ang),unit=frameWidth*.5,type=obj.type;
-             const x=mix(dxHeart,type[off]*unit,f),y=mix(dyHeart,(type[off+1]+.055)*unit,f);
-             dxHeart=x*cc-y*ss;dyHeart=x*ss+y*cc;
-             dzHeart=mix(dzHeart,type[off+2]*unit,f)+arc*(seed-.45)*frameWidth*.21;
-             const tx=mix(letter*cosine,unit*type[off+3]*type[off+4],f);
-             const ty=mix(letter*sine,unit*type[off+3]*type[off+5],f);
-             letter=1;cosine=cc*tx-ss*ty;sine=ss*tx+cc*ty;
-             emission=mix(emission,.20+.23*seed,f)*(1-.3*arc);
-           }
-         }
-       }
-       const flying=now<4.4&&land>now&&reveal<1;
-       if((flying||free>.965)!==(pass===1))continue;
-       const open=smooth((now-5.37+max(0,kind)+(print?0:rhythm.swell*.101))/2.65);
-       let bend=0,scatter=0;
-       if(brushing&&!green){
-         const index=m/160;
-         for(let i=0;i<24;i+=8)if(index>=brush[i+4]&&index<brush[i+5]){
-           const a=m+40,b=m+100;
-           const x=.5*mix(V[a+4]+V[b+4],V[a]+V[b],open)-brush[i];
-           const y=.5*mix(V[a+5]+V[b+5],V[a+1]+V[b+1],open)-brush[i+1];
-           const z=.5*mix(V[a+6]+V[b+6],V[a+2]+V[b+2],open)-brush[i+2];
-           bend=brush[i+3]*(1-smooth((sqrt(x*x+y*y+z*z)-.08)/(brush[i+6]-.08)));
-           scatter=smooth((bend-.12)/.82);
-         }
-       }
-       let fly=0,light=1,ox=0,oy=0,oz=0,sz=0;
-       if(flying){
-         const s=noise(seed*1087.27),h=noise(seed*77.22),zz=noise(seed*2918.77);
-         const f=max(0,1-(land-now)/(.78+1.48*zz)),near=h**44;
-         if(!released&&(f<0||(near<.032&&f<.14)))continue;
-         const travel=(1-f)**2,angle=2*PI*s+travel*(.48+zz*.68),spread=.15+3.7*travel;
-         ox=sin(angle)*spread*(2.3+h*3.6);oy=cos(angle)*spread*(2.2+zz*3.3);
-         oz=(zz-.39)*5.3+near*2.1;
-         fly=1-smooth((f-.59)/.41);
-         light=mix(1,(.023+.23*zz*zz+.79*near)*smooth((f-.05)/.44),fly);
-         sz=(.013+.021*zz+.145*near)*(.78+.28*h);
-       }
-       light=energy*mix(light,emission,free);
-       if(bend>0){
-         const lift=scatter*(.32+1.24*seed);
-         ox=cos(seed*67)*lift;oy=(sin(seed*67)+.61)*lift;oz=scatter+.28*bend;
-         sz=scatter*(.028+.078*seed**5);
-         light*=1+.58*bend;
-       }
-       let homeX=0,homeY=0,homeZ=0;
-       if(free>0||scatter>0){
-         const a=m+40,b=m+100;
-         homeX=.5*mix(V[a+4]+V[b+4],V[a]+V[b],open)-cam[0];
-         homeY=.5*mix(V[a+5]+V[b+5],V[a+1]+V[b+1],open)-cam[1];
-         homeZ=.5*mix(V[a+6]+V[b+6],V[a+2]+V[b+2],open)-cam[2];
-         sz*=1-free;
-       }
-       const stride=fly===0&&!released&&(!moving||close||V[m+19]>(low?.28:.075))?2:6;
-       let left=width,top=height,rightmost=0,bottom=0;
-       midU=V[m+8]*4096;midV=V[m+9]*4096;radiusU=V[m+10]*2048;radiusV=V[m+11]*2048;
-       for(let col=0;col<=6;col+=stride)for(let j=col;j<=col+1;j++){
-         const k=m+20*j;
-         let X=mix(V[k+4],V[k],open)-cam[0],Y=mix(V[k+5],V[k+1],open)-cam[1],Z=mix(V[k+6],V[k+2],open)-cam[2];
-         if(free>0||scatter>0){X=mix(X,homeX,free+scatter);Y=mix(Y,homeY,free+scatter);Z=mix(Z,homeZ,free+scatter)}
-         let sx=X*right[0]+Y*right[1]+Z*right[2],sy=X*up[0]+Y*up[1]+Z*up[2],szEye=X*dir[0]+Y*dir[1]+Z*dir[2];
-         if(fly>0){
-           sx=mix(sx,ox+.31*sx+sz*V[k+12]*V[k+15],fly);
-           sy=mix(sy,oy+.53*sy-sz*V[k+13],fly);
-           szEye=mix(szEye,oz+.20*szEye,fly);
-         }
-         if(bend>0){sx+=ox+sz*V[k+12]*V[k+15];sy+=oy-sz*V[k+13];szEye+=oz}
-         if(released>0){
-           const gx=V[k+12]*V[k+15],gy=-V[k+13];
-           sx=sx*(1-released)+dxHeart+letter*(cosine*gx-sine*gy);
-           sy=sy*(1-released)+dyHeart+letter*(sine*gx+cosine*gy);
-           szEye=szEye*(1-released)+dzHeart;
-         }
-         z[j]=d-szEye>.032?1/(d-szEye):0;
-         x[j]=width*.5+sx*lens*z[j];y[j]=height*.5-sy*lens*z[j];
-         u[j]=midU+2*radiusU*V[k+12];v[j]=midV+2*radiusV*V[k+13];
-         left=min(left,x[j]);rightmost=max(rightmost,x[j]);top=min(top,y[j]);bottom=max(bottom,y[j]);
-       }
-       if(rightmost<=0||left>=width||bottom<=0||top>=height)continue;
-       const dx=x[6]-x[0],dy=y[6]-y[0],ex=x[1]-x[0],ey=y[1]-y[0];
-       const a=lens*(z[6]-z[0])/max(.0001,z[0]),b=lens*(z[1]-z[0])/max(.0001,z[0]);
-       const nx=ey*a-dy*b,ny=ex*a-dx*b,nz=ex*dy-ey*dx;
-       const scale=(nz<0?-1:1)/sqrt(nx*nx+ny*ny+nz*nz+.00001);
-       const diffuse=(-.43*nx+.76*ny+.58*nz)*scale;
-       const lit=.84+.39*diffuse+.44*(1-nz*scale)**2;
-       fly=mix(fly,1,free)+scatter*.96;
-       air=(pass===1&&fly>.01)||bend>.57;
-       light*=1-1.94*fly*(1-fly);
-       contrast=mix(1.32-.625*soft,1.3,fly);
-       for(let j=0;j<6;j+=stride){
-         const p=m+j*20+16,q=p+20*(stride+1);
-         const edge=(V[p+3]+V[q+3])*.5;
-         R=light*mix(lit*(V[p]+V[q])*.5,mix(green?.60:1,1,colour),fly);
-         G=light*mix(lit*(V[p+1]+V[q+1])*.5,mix(green?1:.50,seed>.91?.76:.075+seed*.225,colour),fly);
-         B=light*mix(lit*(V[p+2]+V[q+2])*.5,mix(green?.74:.67,seed>.91?.46:.19+seed*.055,colour),fly);
-         if(morph>0){
-           const gold=smooth((morph-.14)/.79);
-           G=mix(G,light*(.48+seed*.32),gold);B=mix(B,light*(.24+seed*.22),gold);
-         }
-         base=(1-fly)*255*(.04+.526*soft+.29*edge)*(.16+.84*soft)*(green?.75:1);
-         draw(j,j+stride,j+1);draw(j+1,j+stride,j+stride+1);
-       }
-     }
-   }
-   ctx.putImageData(buffer,0,0);
-   if(moving&&t>.4&&performance.now()-start>48)conserve=true;
- };
-}
-
 let usingSoftware=false;
 function useSoftware(){
  if(usingSoftware)return;
