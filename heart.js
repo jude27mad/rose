@@ -46,7 +46,7 @@ function createHeartScene(){
  let note=clean((hash.get('note')||'').replace(/\s+/gu,' '),120),finaleStart=0,forming=false;
  const giftLink=!!name||!!note||hash.get('gift')==='1';
  let start=0,source=0,target=0,span=0,resume=false,finishTime=0,pausedForDialog=false;
- let pickingForName=false,draft=language,tapTimer,noticeTimer;
+ let pickingForName=false,draft=language,noticeTimer;
  const bar=$('#heartBar'),actions=$('#actions'),player=$('#player'),chooser=$('#chooser');
  const reveal=$('#reveal'),dedication=$('#dedication'),inscription=$('#inscription');
  const card=$('#nameCard');
@@ -57,12 +57,12 @@ function createHeartScene(){
    get open(){return this.travelling||this.progress>0},
    get automatic(){return automatic||gift.playing},
    get awake(){return this.travelling||forming||(this.progress===1&&!reduced&&!chooser.open)},
-   show,hide,update,draw,resize,cancelTap,queueTap,cycle,
+   show,hide,update,draw,resize,cycle,
    get modal(){return chooser.open},
    get ready(){return this.progress===1&&!this.travelling}
  };
  function reset(){
-   cancelTap();resume=false;target=source=state.progress=state.morph=finaleStart=0;
+   resume=false;target=source=state.progress=state.morph=finaleStart=0;
    forming=state.travelling=false;
    reveal.hidden=card.hidden=bar.hidden=true;actions.hidden=player.hidden=false;
  }
@@ -75,11 +75,6 @@ function createHeartScene(){
    model.type=name?nameTargets(name,model.launch.length,aspect):null;
    paint?.letters?.(model.type);
  }
- function cancelTap(){clearTimeout(tapTimer)}
- function queueTap(wasPlaying){
-   cancelTap();
-   tapTimer=setTimeout(()=>{if(!pointers.size&&!playing&&!chooser.open&&!state.open)show(wasPlaying)},340);
- }
  function show(autoresume=playing){
    if(!ready||target===1)return;
    automatic=false;
@@ -89,7 +84,7 @@ function createHeartScene(){
    if(sound)scoreFinale();
    resume=autoresume;
    play(false);
-   pointers.clear();
+   navigation.cancel();
    transition(1);
  }
  function hide(){
@@ -98,7 +93,7 @@ function createHeartScene(){
    transition(0);
  }
  function transition(to){
-   cancelTap();clearTimeout(noticeTimer);$('#notice').textContent='';
+   clearTimeout(noticeTimer);$('#notice').textContent='';
    start=performance.now();target=to;source=state.progress;
    span=reduced?0:(to?2775:2120)*abs(source-target);
    state.travelling=true;
@@ -219,7 +214,7 @@ function createHeartScene(){
    if(edit)$('#pick span').textContent=phrases[draft][0];
    if(pick){find.value='';results()}
    if(!chooser.open){
-      cancelTap();
+      navigation.cancel();
       pausedForDialog=playing;
       if(playing)play(false);
       chooser.showModal();

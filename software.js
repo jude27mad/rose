@@ -39,7 +39,7 @@ function softwareRenderer(print=null){
  let R,G,B,base,contrast,air,midU,midV,radiusU,radiusV,shaded;
  // On slower software renderers use a smaller buffer during playback.
  // Restore full resolution for a paused frame or the final bloom.
- let resize=true,conserve=false,coarse=-1,wheelTimer;
+ let resize=true,conserve=false,coarse=-1;
  if(!print)window.addEventListener('resize',()=>{resize=true;requestDraw()});
  function size(){
    const w=cv.clientWidth||innerWidth,h=cv.clientHeight||innerHeight;
@@ -161,12 +161,7 @@ function softwareRenderer(print=null){
  return ()=>{
    const obj=print?print.source:model,V=obj.verts;
    const start=performance.now();
-   const zooming=!print&&view&&wheelAt>0&&start-wheelAt<160;
-   if(zooming){
-     clearTimeout(wheelTimer);
-     wheelTimer=setTimeout(requestDraw,180);
-   }
-   const moving=!print&&(zooming||playing||scrubbing||pointers.size>0||heart.travelling||petals.active||heart.morph>0&&heart.morph<1);
+   const moving=!print&&(navigation.moving||playing||scrubbing||heart.travelling||petals.active||heart.morph>0&&heart.morph<1);
    const morph=print?0:heart.morph,brushing=!print&&petals.active,brush=petals.strokes;
    const stamp=print?dur:t,energy=print?1:.966+.115*rhythm.light+.061*rhythm.beat;
    const low=moving?(conserve?2:1):0;

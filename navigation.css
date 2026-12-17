@@ -1,0 +1,59 @@
+/* Keep the timeline in place when the view controls appear. */
+footer{left:0;right:0;margin-inline:auto;transform:none;isolation:isolate;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+footer nav,footer button,#cameraTools{pointer-events:auto}
+#player{width:100%}
+#rose{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#rose.pan{cursor:move}
+#cameraTools{
+  order:-1;display:flex;align-items:center;gap:1px;margin:0 auto 5px;
+  padding:4px;border-radius:28px;border:1px solid #fdd2de30;
+  background:#170c14e8;box-shadow:0 4px 28px #06000555;
+}
+#actions[hidden]~#cameraTools{display:none}
+#cameraTools i{height:16px;margin:0 4px;border-left:1px solid #ffe4e733}
+#cameraTools button{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  width:auto;min-width:40px;height:40px;border-radius:22px;padding:0 11px;
+  color:#ffe8ec;font-weight:500;font-size:13px;
+}
+#cameraTools svg{width:17px;height:17px;color:#ffc5d4}
+#cameraTools :is(#zoomOut,#zoomIn){padding:0}
+#cameraTools :is(#zoomOut,#zoomIn) svg{width:20px;height:20px}
+#cameraTools [aria-pressed="true"]{background:#ffd1dc;color:#310f1c}
+#cameraTools [aria-pressed="true"] svg{color:inherit}
+#tips{top:calc(env(safe-area-inset-top) + clamp(76px,10.7vh,125px));bottom:auto;font-size:clamp(10.5px,2.95vw,12px);letter-spacing:0}
+@media(max-width:380px){
+ #cameraTools button{padding:0 8px;font-size:12px;gap:4px;min-width:38px}
+ #cameraTools i{margin:0 2px}
+}
+@media(max-width:345px){
+ #cameraTools #fit svg{display:none}
+ #cameraTools button{padding:0 6px}
+}
+@media(min-aspect-ratio:6/5), (max-height:580px) and (orientation:landscape){
+ #cameraTools{
+   position:fixed;right:calc(clamp(12px,2.4vw,46px) + env(safe-area-inset-right));top:46%;
+   transform:translateY(-50%);flex-direction:column;border-radius:32px;gap:2px;
+ }
+ #cameraTools i{width:24px;height:0;border:0;border-top:1px solid #ffe4e733;margin:3px 0}
+ #cameraTools button{height:54px;width:56px;flex-direction:column;gap:4px;font-size:11px}
+ #cameraTools :is(#zoomOut,#zoomIn){height:43px}
+ #tips{top:auto;bottom:calc(env(safe-area-inset-bottom) + 122px + 4vh)}
+}
+@media(max-height:600px) and (orientation:landscape){
+ #cameraTools{top:43%;gap:0}
+ #cameraTools button{height:44px;width:46px;font-size:10px;gap:2px}
+ #cameraTools :is(#zoomOut,#zoomIn){height:36px}
+ #cameraTools i{margin:1px 0}
+ #player{margin-inline:auto}
+}
+@media(max-height:330px) and (orientation:landscape){
+ #cameraTools button{height:37px}
+ #cameraTools i{display:none}
+}
+@media(max-height:730px) and (orientation:portrait){
+ footer{bottom:calc(env(safe-area-inset-bottom) + 10px)}
+ #actions{margin-bottom:2px}
+ #cameraTools{margin-bottom:0}
+ #tips{top:calc(env(safe-area-inset-top) + 64px)}
+}

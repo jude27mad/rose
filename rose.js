@@ -582,7 +582,7 @@ function setup(gl,model){
  const submitted=[];
  function render(){
   const now=lastStamp||performance.now(),dt=now-prev;prev=now;
-  const moving=playing||scrubbing||heart.travelling||pointers.size||petals.active||(heart.morph>0&&heart.morph<1);
+  const moving=playing||scrubbing||heart.travelling||navigation.moving||petals.active||(heart.morph>0&&heart.morph<1);
   // Never build up a backlog of stale camera positions on a busy GPU.
   // Resting frames are always submitted at full quality.
   if(submitted.length>=2){
@@ -654,6 +654,7 @@ function setup(gl,model){
 let model,paint;
 function icon(id,label){let el=$('#'+id);el.title=label;el.setAttribute('aria-label',label)}
 function updateControls(){
+ navigation.sync();
  $('#playIcon').setAttribute('d',playing?'M5 4h5v16H5z M14 4h5v16h-5z':'M6 3v18l15-9z');
  icon('toggle',playing?'Pause':t>=dur?'Replay':'Play');
  $('#showHeart').classList.toggle('finish',t>=dur);
@@ -669,12 +670,13 @@ function syncAudio(){
 function play(go){
  if(go&&gift.cover)return;
  if(go){petals.stop();$('#tips').hidden=true}
- if(go)heart.cancelTap();
+ if(go)navigation.cancel();
  if(go){if(t>=dur)t=0;view=null}
  playing=go;refTime=performance.now()-t*1000;
  syncAudio();updateControls();requestDraw();
 }
 function jump(x){
+ navigation.cancel();
  t=min(dur,max(0,x));view=null;
  if(t===dur)playing=false;
  play(playing);
@@ -744,7 +746,7 @@ function tick(now){
  frame=0;
  if(!ready)return;
  lastStamp=now;
- const changed=heart.update(now),brush=petals.update(now);
+ const changed=heart.update(now),brush=petals.update(now),moved=navigation.update(now);
  const running=playing&&!scrubbing;
  if(running){
    let clock=max(0,(now-refTime)/1000);
@@ -758,7 +760,7 @@ function tick(now){
    if(t>=dur)finish();
  }
  rhythm=reduced?{beat:0,light:.3,swell:0}:scoreAt(heart.open?dur+heart.seconds:t);
- if(changed||brush||dirty||running){
+ if(changed||brush||dirty||running||moved){
    dirty=paint()===false;
    updateTimeline();
  }
@@ -767,14 +769,13 @@ function tick(now){
    lights(t,view||camera(t));
    heart.draw(now);
  }
- if(!frame&&(dirty||playing&&!scrubbing||heart.awake||petals.active))frame=requestAnimationFrame(tick);
+ if(!frame&&(dirty||playing&&!scrubbing||heart.awake||petals.active||navigation.animating))frame=requestAnimationFrame(tick);
 }
 $('#toggle').onclick=()=>play(!playing);
 $('#restart').onclick=()=>{t=0;play(true)};
 $('#sound').onclick=()=>{sound=!sound;if(sound)scoreUnlock();else scoreStop();if(sound&&!playing)play(true);else{syncAudio();updateControls()}};
-$('#fit').onclick=()=>{view=null;requestDraw()};
 track.onended=()=>{if(sound&&playing){finish();requestDraw()}};
-seek.oninput=()=>{t=+seek.value;refTime=performance.now()-t*1000;view=null;if(!scrubbing)syncAudio();requestDraw()};
+seek.oninput=()=>{navigation.cancel();t=+seek.value;refTime=performance.now()-t*1000;view=null;navigation.sync();if(!scrubbing)syncAudio();requestDraw()};
 seek.onpointerdown=()=>{scrubbing=true;track.pause()};
 function releaseScrub(){if(scrubbing){scrubbing=false;jump(t)}}
 window.addEventListener('pointerup',releaseScrub);
@@ -782,114 +783,19 @@ window.addEventListener('pointercancel',releaseScrub);
 let interrupted=false;
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){
+   navigation.cancel();
    interrupted=playing;
    if(playing)play(false);
    scoreStop();
  }else if(interrupted&&!heart.open&&!gift.cover){interrupted=false;play(true)}
 });
-function take(){
- if(!view)view=camera(t);
- if(playing)play(false);
-}
 function basis(cam){
  const [x,y,z,f,a,e,r]=cam,c=cos(a),s=sin(a),n=sin(e),h=cos(e);
  const R=[c,0,-s],U=[-n*s,h,-n*c];
  return {right:R.map((a,i)=>a*cos(r)-U[i]*sin(r)),up:U.map((a,i)=>a*cos(r)+R[i]*sin(r)),dir:[s*h,n,c*h]};
 }
 function scaleFactor(){return max(1,1.23*cv.clientWidth/cv.clientHeight)}
-function planePoint(cam,x,y){
- let {right,up}=basis(cam),scale=cam[3]*scaleFactor()/cv.clientWidth;
- return right.map((a,i)=>((x-cv.clientWidth*.5)*a+(cv.clientHeight*.5-y)*up[i])*scale);
-}
-function shift(cam,dx,dy){
- const v=planePoint(cam,cv.clientWidth*.5+dx,cv.clientHeight*.5+dy);
- for(let i=0;i<3;i++)cam[i]-=v[i]
-}
-// Find the front of the nearest petal under the pointer and move the orbit pivot to it.
-function focusAt(cam,x,y){
- const {right,up,dir}=basis(cam),dist=cam[3]*1.48,scale=cv.clientWidth/(cam[3]*scaleFactor()),verts=model.verts;
- const X=x-cv.clientWidth*.5,Y=cv.clientHeight*.5-y;
- let best=1e10,depth=0;
- for(let j=0;j<verts.length;j+=80){
-   let a=j+4,k=smooth((t-4.37-1+max(0,verts[j+3]))/2.65);
-   const dx=mix(verts[a],verts[j],k)-cam[0],dy=mix(verts[a+1],verts[j+1],k)-cam[1],dz=mix(verts[a+2],verts[j+2],k)-cam[2];
-   let d=dx*dir[0]+dy*dir[1]+dz*dir[2];if(d>=dist-.04)continue;
-   let w=scale*dist/(dist-d),sx=w*(dx*right[0]+dy*right[1]+dz*right[2])-X,sy=w*(dx*up[0]+dy*up[1]+dz*up[2])-Y;
-   let cost=sx*sx+sy*sy-1350*d/dist;
-   if(cost<best){best=cost;depth=d}
- }
- if(best>1500)return;
- for(let j=0;j<3;j++)cam[j]+=dir[j]*depth;
- cam[3]=max(.09,cam[3]-depth/1.48);
-}
-function magnify(cam,factor,x,y){
- const newSize=max(.115,min(11,cam[3]*factor)),fixed=planePoint(cam,x,y);
- for(let i=0;i<3;i++)cam[i]+=(1-newSize/cam[3])*fixed[i];
- cam[3]=newSize;
-}
-const pointers=new Map();
-let drag,prevTap=0,wheelAt=0;
-function gesture(){
- let [a,b]=[...pointers.values()];
- if(!b)return {...a,n:1};
- return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,dist:max(2,Math.hypot(a.x-b.x,a.y-b.y)),n:2};
-}
-function start(){
- let g=gesture();drag={...g,cam:view.slice(),moved:false};
- if(g.n===2)focusAt(drag.cam,g.x,g.y);
-}
-cv.onpointerdown=e=>{
- if(!ready||heart.open||gift.playing||gift.cover)return;
- const playingBefore=playing;
- heart.cancelTap();
- take();cv.setPointerCapture(e.pointerId);
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});start();drag.wasPlaying=playingBefore;drag.pressed=performance.now();
- if(drag.n===1&&!e.shiftKey&&e.button===0)drag.touch=petals.press(e.clientX,e.clientY);
- if(drag.n===2)petals.stop();
-};
-cv.onpointermove=e=>{
- if(!pointers.has(e.pointerId)){
-   if(!playing&&e.pointerType==='mouse'&&!pointers.size)petals.brush(e.clientX,e.clientY);
-   return;
- }
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
- const g=gesture(),dx=g.x-drag.x,dy=g.y-drag.y;
- if(abs(dx)+abs(dy)>4||g.n===2)drag.moved=true;
- if(drag.touch){petals.brush(g.x,g.y);return}
- view=drag.cam.slice();
- if(g.n===2||e.shiftKey||e.buttons===2){
-  if(g.n===2)magnify(view,drag.dist/g.dist,drag.x,drag.y);
-  shift(view,dx,dy);
- }else{
-  let a=4.4/min(cv.clientWidth,cv.clientHeight);
-  view[4]-=dx*a;view[5]=max(-1.54,min(1.54,view[5]+dy*a));
- }
- requestDraw();
-};
-function release(e){
- if(!pointers.delete(e.pointerId))return;
- if(pointers.size){start();drag.moved=true;return}
- if(drag.moved)requestDraw();
- if(!drag.moved&&e.type==='pointerup'&&(!drag.touch||performance.now()-drag.pressed<300)){
-   let now=performance.now();
-   if(now-prevTap<330&&prevTap){
-    if(view[3]<1.1)view=null;
-    else{focusAt(view,e.clientX,e.clientY);magnify(view,.34,e.clientX,e.clientY)}
-    requestDraw();prevTap=0;
-   }else{
-     prevTap=now;
-     if(view[3]>2.3)heart.queueTap(drag.wasPlaying);
-   }
- }
-}
-cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=release;
-cv.oncontextmenu=e=>e.preventDefault();
-cv.onwheel=e=>{
- if(!ready||heart.open||gift.playing||gift.cover)return;
- heart.cancelTap();e.preventDefault();take();let now=performance.now();
- if((!wheelAt||now-wheelAt>350)&&e.deltaY<0)focusAt(view,e.clientX,e.clientY);
- wheelAt=now;magnify(view,Math.exp(max(-.48,min(.48,e.deltaY*.0018))),e.clientX,e.clientY);requestDraw();
-};
+const navigation=createNavigation();
 window.addEventListener('keydown',e=>{
  if(!ready||gift.cover||document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey||e.target===seek)return;
  if(gift.playing){
@@ -903,7 +809,8 @@ window.addEventListener('keydown',e=>{
  }
  if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();play(!playing)}
  else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();jump(t+(e.key==='ArrowRight'?1:-1))}
- else if(e.key==='Escape'){view=null;requestDraw()}
+ else if(e.key==='Escape'||e.key==='Home'){e.preventDefault();navigation.fit()}
+ else if(['+','=','-','_'].includes(e.key)){e.preventDefault();navigation.zoom(e.key==='-'||e.key==='_'?1.45:1/1.45)}
 });
 // Software rendering for browsers that cannot create a WebGL 2 context.
 // Reuse the same 3D mesh, UVs, camera, animation clock and gestures.
