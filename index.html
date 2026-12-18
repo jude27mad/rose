@@ -22,8 +22,22 @@
 :root {color-scheme:dark;background:#040206;color:#fff4f7;font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-tap-highlight-color: transparent;user-select:none;-webkit-user-select:none}
 *{box-sizing:border-box}
 body {margin:0;overflow:hidden}
-main,#rose,#poster {position:fixed;inset:0;width:100%;height:100%}
-#poster{object-fit:contain;z-index:-1}
+main,#rose,#opening,#poster {position:fixed;inset:0;width:100%;height:100%}
+/* Match the opening frame while the lettering and mesh are prepared. */
+#opening{display:grid;place-items:center;pointer-events:none;z-index:3;visibility:hidden;opacity:0;
+ background:radial-gradient(circle 125vmin at 50% calc(50% - 17vmin),#210613,#170410 30%,#0a0209 55%,#030106)}
+.starting #opening{visibility:visible;opacity:1}
+#opening svg{width:26px;fill:#ffcbcf;filter:drop-shadow(0 0 10px #fc789b88)}
+.starting main{visibility:hidden}
+#poster{display:none;background:#040206 url('./assets/rose.jpg?v=3') center/contain no-repeat}
+.failed #poster{display:block}
+.failed main,.failed #invitation,.failed #opening{display:none!important}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.starting) #opening{transition:opacity .24s ease-out,visibility 0s .24s}
+ #opening svg{animation:glimmer 1.25s .32s ease-in-out infinite alternate both paused}
+ .starting #opening svg{animation-play-state:running}
+ @keyframes glimmer{from{opacity:0;transform:scale(.72)}to{opacity:1;transform:scale(1)}}
+}
 #rose {display:block;outline:0;cursor:grab;touch-action:none}
 #rose:active{cursor:grabbing}
 #lights {position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
@@ -134,10 +148,13 @@ button svg{flex:none}
 <link rel="stylesheet" href="./navigation.css?v=7">
 <link rel="stylesheet" href="./locator.css?v=8">
 </head>
-<body>
+<body class="starting">
 <script>if (/(?:^#|&)(?:gift=1|to=.|note=.)/.test(location.hash))document.body.classList.add('cinema')</script>
+<div id="opening" role="status" aria-label="Loading rose">
+ <svg viewBox="0 0 16 24" aria-hidden="true"><path d="M8 0Q8 12 16 12Q8 12 8 24Q8 12 0 12Q8 12 8 0Z"/></svg>
+</div>
+<div id="poster" role="img" aria-label="A crimson rose made of thousands of lines of text on a dark background"></div>
 <main aria-label="A Rose in 117 Languages">
-<img id="poster" src="./assets/rose.jpg?v=3" alt="A crimson rose made of thousands of lines of text on a dark background">
 <canvas id="rose" aria-label="A 3D rose made of 22,186 expressions of love. Drag anywhere to rotate. Pinch, scroll or double tap to zoom. Drag with two fingers or select Move to pan. Tap a petal to scatter words."></canvas>
 <canvas id="lights" aria-hidden="true"></canvas>
 <button id="petalPin" hidden aria-label="Zoom to the highlighted phrase"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="14" fill="#28000a66"/><circle cx="22" cy="22" r="4" fill="#ffdf9b" stroke="none"/><path d="M22 3v8m0 22v8M3 22h8m22 0h8"/></svg></button>
@@ -152,7 +169,7 @@ button svg{flex:none}
 </section>
 <div id="nameCard" hidden></div>
 <div id="letter" role="status" hidden dir="auto"></div>
-<header><span><b id="quantity">22,186</b> phrases</span><svg viewBox="0 0 16 24" aria-hidden="true"><path fill="currentColor" d="M8 0Q8 12 16 12Q8 12 8 24Q8 12 0 12Q8 12 8 0Z"/></svg><button id="allLang" disabled title="Find your language" aria-label="Search 117 languages"><svg class="lens" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M16 16l5 5"/></svg><b>117</b> languages<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button><button id="wallpaper" disabled title="Save wallpaper" aria-label="Save wallpaper"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></button></header>
+<header><span><b id="quantity">0</b> phrases</span><svg viewBox="0 0 16 24" aria-hidden="true"><path fill="currentColor" d="M8 0Q8 12 16 12Q8 12 8 24Q8 12 0 12Q8 12 8 0Z"/></svg><button id="allLang" disabled title="Find your language" aria-label="Search 117 languages"><svg class="lens" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M16 16l5 5"/></svg><b>117</b> languages<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button><button id="wallpaper" disabled title="Save wallpaper" aria-label="Save wallpaper"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></button></header>
 <footer hidden>
 <div id="actions">
  <button id="showHeart" aria-label="Reveal heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.9C8 17.6 2 13.6 2 8.5 2 3 8.4 1.6 12 6c3.6-4.4 10-3 10 2.5 0 5.1-6 9.1-10 12.4Z"/></svg>Reveal heart</button>
@@ -207,9 +224,12 @@ button svg{flex:none}
 <div id="tips" hidden>Drag to rotate · Pinch to zoom · Tap a petal for words</div>
 <button id="skip" hidden>Skip to heart <svg viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M12 5l7 7-7 7"/></svg></button>
 
-<p id="status" hidden></p>
-<noscript><div style="position:fixed;bottom:5%;width:100%;text-align:center">Enable JavaScript to see the rose bloom.</div></noscript>
 </main>
+<p id="status" role="alert" hidden></p>
+<noscript>
+ <style>#opening,main{display:none!important}#poster{display:block}</style>
+ <div style="position:fixed;bottom:5%;width:100%;text-align:center">Enable JavaScript to see the rose bloom.</div>
+</noscript>
 <div id="notice" role="status"></div>
 <section id="invitation" hidden aria-label="A gift for you">
  <div class="cover">
@@ -265,6 +285,18 @@ button svg{flex:none}
 </dialog>
 
 <audio id="track" preload="metadata" src="./assets/music.mp3"></audio>
+<script>
+function showFallback(message){
+ const status=document.getElementById('status');
+ document.body.classList.add('failed');
+ status.textContent=message||'The rose could not load. Check your connection and reload the page.';
+ status.hidden=false;
+}
+function startupError(event){
+ if(event.target instanceof HTMLScriptElement||event.filename?.startsWith(location.origin+'/'))showFallback();
+}
+window.addEventListener('error',startupError,true);
+</script>
 <script src="./languages.js?v=5"></script>
 <script src="./score.js?v=5"></script>
 <script src="./letterform.js?v=5"></script>
@@ -277,6 +309,6 @@ button svg{flex:none}
 <script src="./navigation.js?v=8"></script>
 <script src="./spots.js?v=8"></script>
 <script src="./locator.js?v=8"></script>
-<script src="./rose.js?v=8"></script>
+<script src="./rose.js?v=9"></script>
 </body>
 </html>

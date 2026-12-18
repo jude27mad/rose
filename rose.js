@@ -470,9 +470,7 @@ const heart=createHeartScene(),gift=setupGifts(),petals=petalBrush();
 if(heart.giftLink)gift.invite();
 else document.body.classList.remove('cinema');
 function fail(msg){
- $('#invitation').hidden=true;$('main').inert=false;
- $('#status').hidden=false;$('#status').textContent=msg;
- $('header').hidden=true;$('footer').hidden=true;cv.hidden=true;$('#poster').hidden=false;
+ showFallback(msg);
  track.pause();ready=false;cancelAnimationFrame(frame);
 }
 function program(gl,vs,fs){
@@ -860,12 +858,17 @@ async function init(){
    if(usingSoftware)throw err;
    useSoftware();
  }
+ // Both renderers have now painted frame zero (the final frame for reduced motion).
+ window.removeEventListener('error',startupError,true);
+ if(document.body.classList.contains('failed'))return;
+ updateTimeline();
  ready=true;$('#allLang').disabled=$('#wallpaper').disabled=false;
- $('#poster').hidden=true;$('footer').hidden=false;
+ $('footer').hidden=false;
+ document.body.classList.remove('starting');
 
  if(gift.cover){gift.begin();return}
  play(playing);
  if(reduced&&heart.automatic)heart.show(false);
 }
 window.addEventListener('hashchange',()=>location.reload());
-init().catch(err=>{console.error(err);fail('The rose could not load. Check your connection and reload the page.')});
+init().catch(err=>{console.error(err);fail()});
