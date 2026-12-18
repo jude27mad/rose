@@ -211,6 +211,12 @@ void main(){
  color=tint;
  atlasRect=rect;
  info=vec4(fly,light,opened.w,seed);
+ // The locator highlights one existing atlas entry on its own triangles.
+ if(u[5].y>0.&&gl_VertexID/8==int(u[5].y)-1){
+   vec4 pair=u[6+(gl_VertexID%8)/2];
+   st=gl_VertexID%2==0?pair.xy:pair.zw;
+   info.z=2.;
+ }
 }
 `,
 "mesh.frag": `#version 300 es
@@ -267,6 +273,11 @@ void main(){
  float text=mix(1.16,.125,smoothstep(.022,.119,footprint.y));
  text=min(text,mix(1.16,.15,softness));
  float alpha=mix(film+ink*text,ink*1.18,fly);
+ if(u[5].y>0.)c=mix(c,vec3(.52,.15,.225),.67*(1.-softness));
+ if(info.z>1.5){
+   frag=vec4(c*info.y*film+vec3(1.,.81,.47)*ink*1.19,1.);
+   return;
+ }
  frag=vec4(c*info.y*alpha*(1.-1.94*fly*(1.-fly)),1.);
 }
 `,
@@ -619,7 +630,9 @@ function setup(gl,model){
   un[17]=rhythm.beat;un[18]=rhythm.swell;
   un[19]=.966+.115*rhythm.light+.061*rhythm.beat;
   un[20]=petals.active?1:0;
-  un.set(petals.strokes,24);
+  const mark=locator.spot;
+  un[21]=mark?mark.index+1:0;
+  un.set(mark?mark.uv:petals.strokes,24);
   un[13]=heart.progress;
   un[14]=un[10]*heart.radius/cv.clientWidth;un[15]=heart.rise;
   gl.bindVertexArray(vao);gl.bindFramebuffer(gl.FRAMEBUFFER,target);
@@ -670,13 +683,13 @@ function syncAudio(){
 function play(go){
  if(go&&gift.cover)return;
  if(go){petals.stop();$('#tips').hidden=true}
- if(go)navigation.cancel();
+ if(go){locator.leave();navigation.cancel()}
  if(go){if(t>=dur)t=0;view=null}
  playing=go;refTime=performance.now()-t*1000;
  syncAudio();updateControls();requestDraw();
 }
 function jump(x){
- navigation.cancel();
+ locator.leave();navigation.cancel();
  t=min(dur,max(0,x));view=null;
  if(t===dur)playing=false;
  play(playing);
@@ -768,6 +781,7 @@ function tick(now){
  if(!gift.cover){
    lights(t,view||camera(t));
    heart.draw(now);
+   if(locator.active)locator.draw(view||camera(t));
  }
  if(!frame&&(dirty||playing&&!scrubbing||heart.awake||petals.active||navigation.animating))frame=requestAnimationFrame(tick);
 }
@@ -775,7 +789,7 @@ $('#toggle').onclick=()=>play(!playing);
 $('#restart').onclick=()=>{t=0;play(true)};
 $('#sound').onclick=()=>{sound=!sound;if(sound)scoreUnlock();else scoreStop();if(sound&&!playing)play(true);else{syncAudio();updateControls()}};
 track.onended=()=>{if(sound&&playing){finish();requestDraw()}};
-seek.oninput=()=>{navigation.cancel();t=+seek.value;refTime=performance.now()-t*1000;view=null;navigation.sync();if(!scrubbing)syncAudio();requestDraw()};
+seek.oninput=()=>{locator.leave();navigation.cancel();t=+seek.value;refTime=performance.now()-t*1000;view=null;navigation.sync();if(!scrubbing)syncAudio();requestDraw()};
 seek.onpointerdown=()=>{scrubbing=true;track.pause()};
 function releaseScrub(){if(scrubbing){scrubbing=false;jump(t)}}
 window.addEventListener('pointerup',releaseScrub);
@@ -795,7 +809,7 @@ function basis(cam){
  return {right:R.map((a,i)=>a*cos(r)-U[i]*sin(r)),up:U.map((a,i)=>a*cos(r)+R[i]*sin(r)),dir:[s*h,n,c*h]};
 }
 function scaleFactor(){return max(1,1.23*cv.clientWidth/cv.clientHeight)}
-const navigation=createNavigation();
+const navigation=createNavigation(),locator=createLocator();
 window.addEventListener('keydown',e=>{
  if(!ready||gift.cover||document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey||e.target===seek)return;
  if(gift.playing){
@@ -806,6 +820,12 @@ window.addEventListener('keydown',e=>{
    if(e.key==='Escape')heart.hide();
    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();heart.cycle(e.key==='ArrowRight'?1:-1)}
    return;
+ }
+ if(locator.active){
+   if(e.key==='Escape'){e.preventDefault();locator.close();return}
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+     e.preventDefault();locator.cycle(e.key==='ArrowLeft'?-1:1);return;
+   }
  }
  if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();play(!playing)}
  else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();jump(t+(e.key==='ArrowRight'?1:-1))}

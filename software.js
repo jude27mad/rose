@@ -174,10 +174,12 @@ function softwareRenderer(print=null){
    const normals=obj.normals;
    const key=dir.map((q,i)=>-.43*right[i]+.76*up[i]+.58*q);
    const reveal=print?0:heart.progress,radius=frameWidth*heart.radius/cv.clientWidth,rise=heart.rise;
+   const mark=print?null:locator.spot;
    const colour=smooth(reveal/.28);
    // Draw all landed phrases before the remaining airborne ones.
    for(let pass=reveal===1?1:0;pass<(now<4.4||reveal>0?2:1);pass++){
      for(let m=V.length-160;m>=0;m-=160){
+       const chosen=mark&&m===mark.index*160;
        const kind=V[m+3],green=kind<0,land=V[m+7];
        // The CPU path follows the same arc and release order as the shader.
        let released=0,dxHeart=0,dyHeart=0,dzHeart=0,letter=0,free=0,emission=0,cosine=1,sine=0;
@@ -278,7 +280,8 @@ function softwareRenderer(print=null){
          }
          z[j]=d-szEye>.032?1/(d-szEye):0;
          x[j]=width*.5+sx*lens*z[j];y[j]=height*.5-sy*lens*z[j];
-         u[j]=midU+2*radiusU*V[k+12];v[j]=midV+2*radiusV*V[k+13];
+         u[j]=midU+2*radiusU*(chosen?mark.uv[2*j]:V[k+12]);
+         v[j]=midV+2*radiusV*(chosen?mark.uv[2*j+1]:V[k+13]);
          left=min(left,x[j]);rightmost=max(rightmost,x[j]);top=min(top,y[j]);bottom=max(bottom,y[j]);
        }
        if(rightmost<=0||left>=width||bottom<=0||top>=height)continue;
@@ -296,6 +299,13 @@ function softwareRenderer(print=null){
          const scale=(nz<0?-1:1)/sqrt(nx*nx+ny*ny+nz*nz+.00001);
          const diffuse=(-.43*nx+.76*ny+.58*nz)*scale;
          lit=.84+.39*diffuse+.44*(1-nz*scale)**2;
+       }
+       if(chosen){
+         R=1;G=.83;B=.49;contrast=1.22;base=1.2;shaded=false;
+         for(let j=0;j<6;j+=2){
+           draw(j,j+2,j+1);draw(j+1,j+2,j+3);
+         }
+         continue;
        }
        if(shaded){
          for(let col=0;col<=6;col+=stride)for(let j=col;j<=col+1;j++){
@@ -336,6 +346,10 @@ function softwareRenderer(print=null){
          if(morph>0){
            const gold=smooth((morph-.14)/.79);
            G=mix(G,light*(.48+seed*.32),gold);B=mix(B,light*(.24+seed*.22),gold);
+         }
+         if(mark){
+           const fade=.68*(1-soft);
+           R=mix(R,.55,fade);G=mix(G,.15,fade);B=mix(B,.23,fade);
          }
          base=film*(1+.42*edge);
          draw(j,j+stride,j+1);draw(j+1,j+stride,j+stride+1);

@@ -46,7 +46,8 @@ function createHeartScene(){
  let note=clean((hash.get('note')||'').replace(/\s+/gu,' '),120),finaleStart=0,forming=false;
  const giftLink=!!name||!!note||hash.get('gift')==='1';
  let start=0,source=0,target=0,span=0,resume=false,finishTime=0,pausedForDialog=false;
- let pickingForName=false,draft=language,noticeTimer;
+ let pickingForName=false,draft=language,noticeTimer,findAfterHeart=false,findInRose=true;
+ const findButton=$('#findOnRose');
  const bar=$('#heartBar'),actions=$('#actions'),player=$('#player'),chooser=$('#chooser');
  const reveal=$('#reveal'),dedication=$('#dedication'),inscription=$('#inscription');
  const card=$('#nameCard');
@@ -57,11 +58,12 @@ function createHeartScene(){
    get open(){return this.travelling||this.progress>0},
    get automatic(){return automatic||gift.playing},
    get awake(){return this.travelling||forming||(this.progress===1&&!reduced&&!chooser.open)},
-   show,hide,update,draw,resize,cycle,
+   show,hide,update,draw,resize,cycle,locate,
    get modal(){return chooser.open},
    get ready(){return this.progress===1&&!this.travelling}
  };
  function reset(){
+   findButton.hidden=true;findAfterHeart=false;
    resume=false;target=source=state.progress=state.morph=finaleStart=0;
    forming=state.travelling=false;
    reveal.hidden=card.hidden=bar.hidden=true;actions.hidden=player.hidden=false;
@@ -77,6 +79,7 @@ function createHeartScene(){
  }
  function show(autoresume=playing){
    if(!ready||target===1)return;
+   if(locator.active){locator.leave();view=null}
    automatic=false;
    petals.stop();
    $('#skip').hidden=$('#tips').hidden=true;
@@ -89,13 +92,14 @@ function createHeartScene(){
  }
  function hide(){
    if(target===0)return;
+   findButton.hidden=true;
    forming=false;finaleStart=0;scoreStop();gift.leave();card.hidden=true;
    transition(0);
  }
  function transition(to){
    clearTimeout(noticeTimer);$('#notice').textContent='';
    start=performance.now();target=to;source=state.progress;
-   span=reduced?0:(to?2775:2120)*abs(source-target);
+   span=reduced?0:(to?2775:findAfterHeart?640:2120)*abs(source-target);
    state.travelling=true;
    if(to){
      const focus=player.contains(document.activeElement)||actions.contains(document.activeElement);
@@ -120,7 +124,7 @@ function createHeartScene(){
      if(elapsed>=9.87){
        forming=false;state.morph=0;card.hidden=true;
        reveal.style.opacity='';reveal.style.visibility='';
-       gift.end();
+       findButton.hidden=false;gift.end();
      }
      return prev!==state.morph;
    }
@@ -134,14 +138,17 @@ function createHeartScene(){
      say();
      reveal.style.opacity='';reveal.style.visibility='';
      reveal.hidden=false;
-     if(!forming)gift.end();
+     if(!forming){findButton.hidden=false;gift.end()}
      if(!reduced&&reveal.animate)reveal.animate([{opacity:0,filter:'blur(6px)'},{opacity:1,filter:'blur(0)'}],{duration:540,easing:'ease-out'});
    }else{
      const focus=bar.contains(document.activeElement);
      bar.hidden=true;actions.hidden=player.hidden=false;
      if(focus)$('#showHeart').focus({preventScroll:true});
      state.morph=0;
-     if(resume&&t<dur)play(true);else if(t>=dur)gift.tip();
+     if(findAfterHeart){
+       findAfterHeart=false;locator.start(language);
+       $('#spotLanguage').focus({preventScroll:true});
+     }else if(resume&&t<dur)play(true);else if(t>=dur)gift.tip();
    }
    return true;
  }
@@ -197,11 +204,32 @@ function createHeartScene(){
    say();
    if(!reduced&&inscription.animate)inscription.animate([{opacity:.08,filter:'blur(5px)'},{opacity:1,filter:'blur(0)'}],{duration:310});
  }
+ function locate(id){
+   if(!ready||state.travelling||gift.playing)return;
+   language=id;automatic=false;resume=false;
+   if(state.open){
+     findAfterHeart=true;t=dur;view=null;hide();
+   }else locator.start(id);
+ }
+ findButton.onclick=()=>locate(language);
+ function destination(rose){
+   findInRose=rose;
+   $('#inRose').setAttribute('aria-pressed',String(rose));
+   $('#inHeart').setAttribute('aria-pressed',String(!rose));
+ }
+ $('#inRose').onclick=()=>destination(true);
+ $('#inHeart').onclick=()=>destination(false);
  function select(id){
    if(pickingForName){draft=id;pane('edit');return}
    language=id;
-   closeSheet(false);say();
-   if(!state.open)show(pausedForDialog);
+   closeSheet(false);
+   if(findInRose){
+     locate(id);
+     if(!state.open)$('#spotLanguage').focus({preventScroll:true});
+   }else{
+     say();
+     if(!state.open)show(pausedForDialog);
+   }
    pausedForDialog=false;
  }
  const list=$('#list'),find=$('#find'),input=$('#name');
@@ -212,7 +240,11 @@ function createHeartScene(){
    $('#dialogTitle').textContent=edit?'Personalize your rose':pick?'Choose a language':'Copy link';
    $('#choosePane').hidden=!pick;$('#nameForm').hidden=!edit;$('#copyPane').hidden=edit||pick;
    if(edit)$('#pick span').textContent=phrases[draft][0];
-   if(pick){find.value='';results()}
+   if(pick){
+     $('#destination').hidden=pickingForName;
+     destination(!state.open);
+     find.value='';results();
+   }
    if(!chooser.open){
       navigation.cancel();
       pausedForDialog=playing;
@@ -253,7 +285,7 @@ function createHeartScene(){
  $('#pick').onclick=()=>pane('list');
  $('#nameForm').onsubmit=e=>{
    e.preventDefault();name=clean(input.value);language=draft;note=clean($('#message').value.replace(/\s+/gu,' '),120);
-   closeSheet(false);pausedForDialog=false;reset();resize();
+   closeSheet(false);pausedForDialog=false;locator.leave();reset();resize();
    gift.load().catch(()=>{fail('Could not create this rose. Reload to try again.')});
  };
  find.oninput=results;

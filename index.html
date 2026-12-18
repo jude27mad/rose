@@ -132,6 +132,7 @@ button svg{flex:none}
 <link rel="stylesheet" href="./gift.css?v=5">
 <link rel="stylesheet" href="./languages.css?v=5">
 <link rel="stylesheet" href="./navigation.css?v=7">
+<link rel="stylesheet" href="./locator.css?v=8">
 </head>
 <body>
 <script>if (/(?:^#|&)(?:gift=1|to=.|note=.)/.test(location.hash))document.body.classList.add('cinema')</script>
@@ -139,6 +140,7 @@ button svg{flex:none}
 <img id="poster" src="./assets/rose.jpg?v=3" alt="A crimson rose made of thousands of lines of text on a dark background">
 <canvas id="rose" aria-label="A 3D rose made of 22,186 expressions of love. Drag anywhere to rotate. Pinch, scroll or double tap to zoom. Drag with two fingers or select Move to pan. Tap a petal to scatter words."></canvas>
 <canvas id="lights" aria-hidden="true"></canvas>
+<button id="petalPin" hidden aria-label="Zoom to the highlighted phrase"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="14" fill="#28000a66"/><circle cx="22" cy="22" r="4" fill="#ffdf9b" stroke="none"/><path d="M22 3v8m0 22v8M3 22h8m22 0h8"/></svg></button>
 <section id="reveal" aria-label="Heart" hidden>
   <div id="dedication" hidden></div>
   <canvas id="inscription" role="img" width="780" height="145"></canvas>
@@ -174,6 +176,22 @@ button svg{flex:none}
 <time id="clock">0:00</time>
 <button id="sound" title="Turn sound on" aria-label="Turn sound on"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="wave" d="m16.5 9.5 5 5m0-5-5 5"/></svg></button>
 </nav>
+<button id="findOnRose" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg>Find in rose</button>
+<section id="location" aria-label="Phrase on the rose" hidden>
+ <span class="reader" id="spotStatus" role="status"></span>
+ <div id="spotActions">
+  <button id="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg><span>Show spot</span></button>
+  <button id="another"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 7M20 4v6h-6"/></svg>Next petal</button>
+  <button id="toHeart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C7 17 2 13 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 5-5 9-10 13Z"/></svg>Heart</button>
+ </div>
+ <nav aria-label="Browse languages on the rose">
+  <button id="prevSpot" aria-label="Previous language on rose"><svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg></button>
+  <button id="spotLanguage" title="Choose another language"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button>
+  <button id="nextSpot" aria-label="Next language on rose"><svg viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></svg></button>
+  <i></i>
+  <button id="exitSpot" title="Back to rose" aria-label="Close phrase viewer"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+ </nav>
+</section>
 <nav id="heartBar" aria-label="Heart controls" hidden>
  <button id="goBack" title="Return to the rose"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Rose</button>
  <button id="personalize"><svg viewBox="0 0 24 24"><path d="m4 20 1-5L17 3a2.8 2.8 0 0 1 4 4L9 19l-5 1ZM14 6l4 4M4 20H3"/></svg>Personalize</button>
@@ -232,6 +250,10 @@ button svg{flex:none}
    <button class="apply" type="submit">Preview gift</button>
   </form>
   <section id="choosePane">
+   <div id="destination" role="group" aria-label="Where to show the phrase">
+    <button type="button" id="inRose" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg>Find in rose</button>
+    <button type="button" id="inHeart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C7 17 2 13 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 5-5 9-10 13Z"/></svg>Show in heart</button>
+   </div>
    <input id="find" type="search" placeholder="Search by language or phrase" aria-label="Search languages" autocomplete="off" spellcheck="false">
    <div id="list"></div>
   </section>
@@ -250,9 +272,11 @@ button svg{flex:none}
 <script src="./wallpaper.js?v=5"></script>
 <script src="./touch.js?v=5"></script>
 <script src="./gift.js?v=6"></script>
-<script src="./heart.js?v=7"></script>
-<script src="./software.js?v=7"></script>
-<script src="./navigation.js?v=7"></script>
-<script src="./rose.js?v=7"></script>
+<script src="./heart.js?v=8"></script>
+<script src="./software.js?v=8"></script>
+<script src="./navigation.js?v=8"></script>
+<script src="./spots.js?v=8"></script>
+<script src="./locator.js?v=8"></script>
+<script src="./rose.js?v=8"></script>
 </body>
 </html>

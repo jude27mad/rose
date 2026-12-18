@@ -1,0 +1,53 @@
+#petalPin{position:fixed;top:-24px;left:-24px;color:#fff4cc;width:48px;height:48px;touch-action:manipulation}
+#petalPin svg{width:44px;height:44px;filter:drop-shadow(0 0 4px #210006)}
+#petalPin:active svg{transform:scale(.93)}
+#destination{display:flex;gap:3px;margin:0 0 13px;padding:4px;border-radius:24px;border:1px solid #ffd4e021;background:#08030970}
+#destination button,#findOnRose,#spotActions button,#spotLanguage{
+ display:flex;align-items:center;justify-content:center;gap:7px;width:auto;font-weight:500;
+ font-size:13px;white-space:nowrap;border-radius:24px
+}
+#destination button{height:38px;flex:1;color:#eed1d9}
+#destination [aria-pressed=true],#findOnRose{background:#ffd1dc;color:#310f1c}
+#destination svg,#findOnRose svg,#spotActions svg{width:17px;height:17px}
+#findOnRose{padding:0 17px;height:40px;margin:0 0 10px}
+#location{pointer-events:auto;width:min(350px,100%)}
+.locating #actions,.locating #player,.locating #tips{display:none!important}
+#spotActions{display:flex;align-items:center;justify-content:center;gap:1px;margin:0 0 6px}
+#spotActions button{height:40px;padding:0 11px;color:#ffe4eb;gap:6px;text-shadow:0 1px 8px #17000e}
+#spotActions svg{color:#ffb7c8}
+#spotActions #overview,#overview svg{color:#ffd899}
+#location nav{padding:4px 6px;background:#1f0e19dc;border-color:#ffcacf38}
+#location nav button{width:42px;height:42px}
+#location nav #spotLanguage{flex:1;min-width:0;font-size:14px;color:#ffe2ec}
+#spotLanguage span{overflow:hidden;text-overflow:ellipsis}
+#spotLanguage svg{width:13px;flex:none}
+#location nav i{height:15px;border-left:1px solid #ffd2e343;margin-inline:3px}
+#location #exitSpot{color:#f6d8e3}
+#location .reader{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(hover:hover){
+ #spotActions button:hover,#location nav button:hover,#destination button[aria-pressed=false]:hover{background:#ffdaec15}
+ #findOnRose:hover{background:#ffe8ef}
+}
+@media(max-width:390px){
+ #destination button,#spotActions button{font-size:12px;gap:5px}
+ #spotActions button{padding-inline:7px}
+ #location nav button{width:37px}
+}
+@media(max-width:355px){
+ #destination button{padding:0;font-size:11.5px}
+ #spotActions button{font-size:11.5px;padding-inline:6px}
+ #spotActions svg{width:14px}
+}
+@media(max-height:580px) and (orientation:landscape){
+ #spotActions{margin-bottom:0}
+ #spotActions button{height:32px;font-size:12px}
+ #location nav button{height:34px}
+ #location nav{padding:2px 4px}
+ #findOnRose{height:33px;margin-bottom:4px;font-size:12px}
+}
+@media(max-height:425px) and (orientation:landscape){
+ #findOnRose{position:fixed;right:calc(12px + env(safe-area-inset-right));top:45%;width:76px;height:65px;flex-direction:column;font-size:11px;gap:4px;border-radius:20px}
+}
+#chooser.short-picker #destination{padding:2px;margin-bottom:4px;width:calc(100% - 46px)}
+#chooser.short-picker #destination button{font-size:12px;height:30px}
+#chooser.short-picker #find{width:100%}

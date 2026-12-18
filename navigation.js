@@ -29,6 +29,7 @@ function createNavigation(){
    scroll=null;
  }
  function cancel(){
+   if(flight?.focus)view=flight.to;
    flight=drag=previousTap=null;
    clearTimeout(scatterTimer);
    stopScroll();
@@ -38,6 +39,7 @@ function createNavigation(){
    if(ready)requestDraw();
  }
  function take(){
+   if(flight?.focus)locator.moved();
    if(flight||petals.active||scroll)requestDraw();
    flight=null;
    clearTimeout(scatterTimer);
@@ -154,28 +156,59 @@ function createNavigation(){
  function animate(to,ms){
    if(reduced){view=to;requestDraw();return}
    const from=view.slice();
-   from[4]+=Math.round((to[4]-from[4])/(2*PI))*2*PI;
+   for(const i of [4,6])from[i]+=Math.round((to[i]-from[i])/(2*PI))*2*PI;
    flight={from,to,start:performance.now(),ms};
    requestDraw();
  }
  function fit(){
    if(!canExplore())return;
+   locator.moved();
    cancel();take();mode(false);overview=null;
    animate(home(),310);
  }
  function zoom(factor,x=cv.clientWidth/2,y=cv.clientHeight*.42){
    if(!canExplore())return;
+   locator.moved();
    const from=flight?.to||view||camera(t);
    cancel();take();
    const to=reframe(anchor(from,x,y),factor);
    if(closeUp(to)!==closeUp(from))mode(closeUp(to));
    animate(to,215);
  }
+ // First orbit to the petal, then follow the marked point into the
+ // lettering. Interpolate magnification on a logarithmic scale.
+ function focus(to,via,wide,depart){
+   flight=null;cancel();take();mode(!wide);overview=null;
+   if(reduced){view=to;requestDraw();return}
+   const pullback=depart?400:0;
+   flight={from:view.slice(),via,to,depart,pullback,start:performance.now(),
+     ms:via?1450+pullback:680,focus:true,orbiting:!!via};
+   requestDraw();
+ }
+ function interpolate(a,b,f){
+   const size=exp(mix(Math.log(a[3]),Math.log(b[3]),f));
+   const q=abs(a[3]-b[3])<.001?f:(size-a[3])/(b[3]-a[3]);
+   return a.map((v,i)=>{
+     if(i<=3)return mix(v,b[i],q);
+     const delta=b[i]-v;
+     return v+(delta-2*PI*Math.round(delta/(2*PI)))*f;
+   });
+ }
  function update(now){
    if(!flight)return false;
    const {from,to,start,ms}=flight;
    const f=sat((now-start)/ms);
    if(f===1){view=to;flight=null;return true}
+   if(flight.focus){
+     const {via,depart,pullback}=flight;
+     const elapsed=now-start-pullback;
+     flight.orbiting=!!via&&elapsed<490;
+     if(!via)view=interpolate(from,to,smooth(f));
+     else if(elapsed<0&&depart)view=interpolate(from,depart,smooth(1+elapsed/pullback));
+     else if(elapsed<700)view=interpolate(depart||from,via,smooth(elapsed/550));
+     else view=interpolate(via,to,smooth((elapsed-700)/750));
+     return true;
+   }
    const k=1-(1-f)**3;
    view=from.map((v,i)=>mix(v,to[i],k));
    return true;
@@ -203,13 +236,14 @@ function createNavigation(){
  };
  cv.onpointermove=e=>{
    if(!fingers.has(e.pointerId)){
-     if(e.pointerType==='mouse'&&!e.buttons&&!fingers.size&&!playing&&!flight&&!scroll&&
+     if(!locator.active&&e.pointerType==='mouse'&&!e.buttons&&!fingers.size&&!playing&&!flight&&!scroll&&
         !pan&&performance.now()>hoverAfter&&canExplore())petals.brush(e.clientX,e.clientY);
      return;
    }
    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
    const g=gesture(),d=drag,dx=g.x-d.x,dy=g.y-d.y;
    if(!d.moving&&Math.hypot(dx,dy)<(e.pointerType==='touch'?5:2))return;
+   locator.moved();
    d.moving=true;previousTap=null;
    if(d.panning){
      view=reframe(d.anchor,g.span?d.span/g.span:1,dx,dy);
@@ -251,7 +285,7 @@ function createNavigation(){
      previousTap={x,y,at};
      // Wait for the second tap before doing expensive petal work.
      scatterTimer=setTimeout(()=>{
-       if(!fingers.size&&!playing&&canExplore())petals.press(x,y);
+       if(!locator.active&&!fingers.size&&!playing&&canExplore())petals.press(x,y);
      },350);
    }
  }
@@ -261,6 +295,7 @@ function createNavigation(){
    if(!canExplore()||fingers.size)return;
    e.preventDefault();
    if(!e.deltaY)return;
+   locator.moved();
    const unit=e.deltaMode===1?16:e.deltaMode===2?cv.clientHeight:1;
    const dy=clamp(e.deltaY*unit*(e.ctrlKey ? .01 : .0022),-.48,.48);
    previousTap=null;
@@ -284,5 +319,5 @@ function createNavigation(){
  $('#fit').onclick=fit;
  window.addEventListener('blur',cancel);
  window.addEventListener('resize',()=>{overview=null;cancel();sync()});
- return {cancel,sync,fit,zoom,update,get moving(){return !!(fingers.size||flight||scroll)},get animating(){return !!flight}};
+ return {cancel,sync,fit,zoom,focus,update,get moving(){return !!(fingers.size||flight||scroll)},get animating(){return !!flight},get orbiting(){return !!flight?.orbiting}};
 }
