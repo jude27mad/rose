@@ -5,7 +5,7 @@ function createLocator(){
  const overview=$('#overview'),caption=$('#overview span'),another=$('#another');
  const order=phrases.map((_,i)=>i).sort((a,b)=>phrases[a][0].localeCompare(phrases[b][0],'en'));
  const cache=new WeakMap();
- let list=[],position=0,spot=null,wide=false,manual=false;
+ let list=[],position=0,spot=null,wide=false,manual=false,pinThreshold=0;
  const pin=$('#petalPin');
  function start(id){
    let entries=cache.get(model);
@@ -41,7 +41,9 @@ function createLocator(){
  function go(travel,depart){
    manual=false;
    const frame=far=>spotCamera(spot,far,cv.clientWidth,cv.clientHeight);
-   navigation.focus(frame(wide),travel?frame(true):null,wide,depart);
+   const close=frame(false);
+   pinThreshold=max(.62,close[3]*1.3);
+   navigation.focus(wide?frame(true):close,travel?frame(true):null,wide,depart);
    caption.textContent=wide?'Zoom here':'Show spot';
    overview.title=wide?'Zoom to the phrase':'See where this phrase sits on the rose';
  }
@@ -54,7 +56,7 @@ function createLocator(){
    spot=null;pin.hidden=true;
    panel.hidden=true;
    document.body.classList.remove('locating');
-   navigation.cancel();
+   navigation.cancel({settle:false});
  }
  function close(){
    leave();navigation.fit();
@@ -66,7 +68,7 @@ function createLocator(){
  // Mark the actual surface point while the camera is far enough away that
  // individual words cannot be read. The close-up ink is drawn by the mesh.
  function draw(cam){
-   if(!spot||manual||cam[3]<.62||navigation.orbiting){
+   if(!spot||manual||cam[3]<=pinThreshold||navigation.orbiting){
      pin.hidden=true;return;
    }
    const {right,up,dir}=basis(cam);
@@ -78,8 +80,9 @@ function createLocator(){
    const k=d*w/(cam[3]*scaleFactor()*depth);
    const x=w/2+k*along(right),y=h/2-k*along(up);
    pin.style.transform='translate3d('+x+'px,'+y+'px,0)';
-   pin.style.opacity=String(smooth((cam[3]-.62)/1.8));
+   pin.style.opacity=String(smooth((cam[3]-pinThreshold)/1.8));
    pin.disabled=!wide;
+   pin.style.pointerEvents=wide?'':'none';
    pin.hidden=false;
  }
  pin.onclick=()=>{wide=false;go(false);overview.focus({preventScroll:true})};

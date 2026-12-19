@@ -64,6 +64,7 @@ function createHeartScene(){
  };
  function reset(){
    findButton.hidden=true;findAfterHeart=false;
+   automatic=false;
    resume=false;target=source=state.progress=state.morph=finaleStart=0;
    forming=state.travelling=false;
    reveal.hidden=card.hidden=bar.hidden=true;actions.hidden=player.hidden=false;
@@ -148,7 +149,15 @@ function createHeartScene(){
      if(findAfterHeart){
        findAfterHeart=false;locator.start(language);
        $('#spotLanguage').focus({preventScroll:true});
-     }else if(resume&&t<dur)play(true);else if(t>=dur)gift.tip();
+     }else if(resume&&t<dur){
+       // A sheet can open while the heart is still folding back into the rose.
+       const sheet=document.querySelector('dialog[open]');
+       if(sheet===chooser)pausedForDialog=true;
+       else if(sheet)sheet.addEventListener('close',()=>{
+         if(!state.open&&!gift.cover&&!document.querySelector('dialog[open]'))play(true);
+       },{once:true});
+       else play(true);
+     }else if(t>=dur)gift.tip();
    }
    return true;
  }
@@ -267,7 +276,7 @@ function createHeartScene(){
  }
  $('#dismiss').onclick=dismiss;
  chooser.oncancel=e=>{e.preventDefault();dismiss()};
- chooser.onclick=e=>{if(e.target===chooser)closeSheet()};
+ chooser.onclick=e=>{if(e.target===chooser)dismiss()};
  $('#allLang').onclick=$('#language').onclick=()=>{
    if(!ready||state.travelling||gift.pending)return;
    pickingForName=false;pane('list');

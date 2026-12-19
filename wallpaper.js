@@ -110,6 +110,11 @@ async function saveWallpaper(model, name, language) {
       #roseWallpaper a:hover {background:#ffe8f1}
       #roseWallpaper a:focus-visible {outline:2px solid white;outline-offset:3px}
       #roseWallpaper svg {height:18px;width:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+      @media (orientation:portrait) and (max-height:550px) {
+        #roseWallpaper {padding:10px 14px 14px}
+        #roseWallpaper img {width:min(26dvh,calc(43dvh - 78px));margin:6px auto}
+        #roseWallpaper p {margin:8px 0}
+      }
       @media (orientation:landscape) and (max-height:550px) {
         #roseWallpaper {width:min(510px,94vw);padding:16px 16px 16px calc(34dvh + 34px);min-height:calc(74dvh + 32px);align-content:center}
         #roseWallpaper img {position:absolute;top:16px;left:16px;width:34dvh;margin:0}
@@ -140,13 +145,15 @@ async function saveWallpaper(model, name, language) {
   document.body.append(dialog);
   dialog.showModal();
   // Paint the progress state before beginning the high-resolution render.
-  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await Promise.race([closed, new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))]);
   for (const [width, height] of [[1290,2796],[860,1864]]) {
     if (!dialog.open) break;
     let image;
     try {
       image = composeWallpaper(model, name, language, width, height);
-      const png = await new Promise(resolve => image.toBlob(resolve, 'image/png'));
+      // A cancelled export must release playback immediately. A slow encoder
+      // can otherwise resume playback after the user opens another dialog.
+      const png = await Promise.race([closed, new Promise(resolve => image.toBlob(resolve, 'image/png'))]);
       if (!dialog.open) break;
       if (!png) throw Error('PNG export unavailable');
       url = URL.createObjectURL(png);

@@ -92,10 +92,22 @@ function setupGifts(){
    }
  }
  function refresh(){
+   if(heart.ready&&!showing&&!heart.note){
+     // Keep the language arrows clear of the actual footer, including
+     // Find in rose and the phone's safe-area inset. Use the heart's
+     // interior when there isn't room under the tip.
+     const r=heart.radius,center=cv.clientHeight*.5-heart.rise*r;
+     const row=$('#languageRow');
+     const limit=$('footer').getBoundingClientRect().top-center-row.offsetHeight*.5-9;
+     row.style.top=(limit>=r+min(18,r*.08)?min(r*1.205,limit):max(.38*r,.19*r+25))+'px';
+   }
    letter.textContent=heart.note;
    letter.hidden=!heart.note||!heart.ready||showing||heart.morph>0;
    if(!letter.hidden){
      const bottom=innerHeight*.5+(1.12-heart.rise)*heart.radius;
+     const pin=$('#findOnRose').getBoundingClientRect();
+     letter.style.maxWidth=pin.left>innerWidth*.5&&pin.bottom>bottom?
+       max(1,2*(pin.left-innerWidth*.5-10))+'px':'';
      const available=max(38,$('footer').getBoundingClientRect().top-bottom-12);
      letter.style.top=bottom+'px';letter.style.maxHeight=available+'px';
      let size=min(24,max(16,min(innerHeight,innerWidth)*.043));

@@ -584,12 +584,23 @@ function setup(gl,model){
  let renderW=0,renderH=0;
  const limit=min(8192,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),gl.getParameter(gl.MAX_TEXTURE_SIZE));
  const un=new Float32Array(48);
+ let presentFrame=0;
+ function present(){
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null);
+   gl.viewport(0,0,cv.width,cv.height);
+   glow(un);gl.drawArrays(gl.TRIANGLES,0,3);
+ }
+ function presentRestingFrame(){
+   presentFrame=0;
+   if(ready&&!dirty&&!usingSoftware&&!gl.isContextLost())present();
+ }
  window.addEventListener('resize',()=>{screenChanged=dirty=true;requestDraw()});
  // Sample display cadence. Lower the pixel cost when animation misses
  // refreshes and restore full fidelity when the camera rests.
  let low=false;
  const submitted=[];
  function render(){
+  if(presentFrame){cancelAnimationFrame(presentFrame);presentFrame=0}
   const now=lastStamp||performance.now(),dt=now-prev;prev=now;
   const moving=playing||scrubbing||heart.travelling||navigation.moving||petals.active||(heart.morph>0&&heart.morph<1);
   // Never build up a backlog of stale camera positions on a busy GPU.
@@ -653,9 +664,10 @@ function setup(gl,model){
     }else gl.drawElements(gl.TRIANGLES,cards.length,gl.UNSIGNED_INT,0);
     gl.disable(gl.BLEND);
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null);
-  gl.viewport(0,0,cv.width,cv.height);
-  glow(un);gl.drawArrays(gl.TRIANGLES,0,3);
+  present();
+  // WebKit can leave the preceding buffer visible when the animation
+  // stops. Present the cached texture once more without rebuilding the mesh.
+  if(!moving)presentFrame=requestAnimationFrame(presentRestingFrame);
   const signal=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
   if(signal)submitted.push(signal);
   return true;
@@ -675,9 +687,17 @@ function updateControls(){
 function syncAudio(){
  if(playing&&sound&&!scrubbing){
    track.currentTime=t;
-   track.play().catch(e=>{if(e.name!=='AbortError'){sound=false;updateControls()}});
+   track.play().catch(e=>{
+     if(e.name!=='AbortError'&&sound&&playing&&!scrubbing){sound=false;updateControls()}
+   });
  }else track.pause();
 }
+// Keep drawing when the music buffers. Rejoin the scene where it is now
+// instead of dragging the animation back to the interrupted audio position.
+track.addEventListener('playing',()=>{
+ if(!sound||!playing||scrubbing||track.paused||track.seeking)return;
+ if(t-track.currentTime>.12&&track.seekable.length&&track.seekable.end(track.seekable.length-1)>=t)track.currentTime=t;
+});
 function play(go){
  if(go&&gift.cover)return;
  if(go){petals.stop();$('#tips').hidden=true}
@@ -762,9 +782,9 @@ function tick(now){
  if(running){
    let clock=max(0,(now-refTime)/1000);
    // Use the display timestamp between audio clock samples, including 120 Hz.
-   if(sound&&!track.paused){
+   if(sound&&!track.paused&&!track.seeking&&track.readyState>=3){
      const delta=track.currentTime-clock;
-     const adjust=abs(delta)>.068?delta:delta*.12;
+     const adjust=delta<-.12?0:abs(delta)>.068?delta:delta*.12;
      clock+=adjust;refTime-=adjust*1000;
    }
    t=min(dur,max(t,clock));
@@ -785,19 +805,28 @@ function tick(now){
 }
 $('#toggle').onclick=()=>play(!playing);
 $('#restart').onclick=()=>{t=0;play(true)};
-$('#sound').onclick=()=>{sound=!sound;if(sound)scoreUnlock();else scoreStop();if(sound&&!playing)play(true);else{syncAudio();updateControls()}};
+$('#sound').onclick=()=>{sound=!sound;if(sound)scoreUnlock();else scoreStop();syncAudio();updateControls()};
 track.onended=()=>{if(sound&&playing){finish();requestDraw()}};
 seek.oninput=()=>{locator.leave();navigation.cancel();t=+seek.value;refTime=performance.now()-t*1000;view=null;navigation.sync();if(!scrubbing)syncAudio();requestDraw()};
-seek.onpointerdown=()=>{scrubbing=true;track.pause()};
-function releaseScrub(){if(scrubbing){scrubbing=false;jump(t)}}
+let scrubPointer=null;
+seek.onpointerdown=e=>{
+ if(scrubbing||e.button!==0)return;
+ scrubPointer=e.pointerId;scrubbing=true;track.pause();
+};
+function releaseScrub(e){
+ if(!scrubbing||(e?.pointerId!=null&&e.pointerId!==scrubPointer))return;
+ scrubPointer=null;scrubbing=false;jump(t);
+}
 window.addEventListener('pointerup',releaseScrub);
 window.addEventListener('pointercancel',releaseScrub);
+window.addEventListener('blur',releaseScrub);
 let interrupted=false;
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){
    navigation.cancel();
    interrupted=playing;
    if(playing)play(false);
+   releaseScrub();
    scoreStop();
  }else if(interrupted&&!heart.open&&!gift.cover){interrupted=false;play(true)}
 });
@@ -809,7 +838,8 @@ function basis(cam){
 function scaleFactor(){return max(1,1.23*cv.clientWidth/cv.clientHeight)}
 const navigation=createNavigation(),locator=createLocator();
 window.addEventListener('keydown',e=>{
- if(!ready||gift.cover||document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey||e.target===seek)return;
+ if(!ready||gift.cover||document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey||scrubbing)return;
+ if(e.target===seek&&e.code!=='Space')return;
  if(gift.playing){
    if(!heart.open&&['Escape','ArrowRight'].includes(e.key))gift.skip();
    return;

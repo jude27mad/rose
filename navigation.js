@@ -28,8 +28,10 @@ function createNavigation(){
    clearTimeout(scrollTimer);
    scroll=null;
  }
- function cancel(){
-   if(flight?.focus)view=flight.to;
+ function cancel({settle=true}={}){
+   // A new camera gesture starts where the previous one was interrupted.
+   // For blur and dialogs, finish the selection so it stays readable.
+   if(settle&&flight?.focus)view=flight.to;
    flight=drag=previousTap=null;
    clearTimeout(scatterTimer);
    stopScroll();
@@ -103,6 +105,11 @@ function createNavigation(){
    const fit=home();
    if(abs(cam[3]-fit[3])<.001)overview=cam.slice();
    else if(!overview||overview[4]!==cam[4]||overview[5]!==cam[5])overview=fit;
+   // The phrase finder supplies an exact surface pivot. A nearby sample from
+   // another row can be at a different depth, especially on curled petals.
+   if(closeUp(cam)&&locator.spot?.center.every((v,i)=>abs(cam[i]-v)<.00001)){
+     return {cam:cam.slice(),width:cam[3],x,y,onPhrase:true};
+   }
    const hit=project(cam,x,y);
    // A pinch on empty space should still bring the nearest part closer.
    if(hit&&Math.hypot(hit.dx,hit.dy)>40){x=hit.sx;y=hit.sy}
@@ -120,14 +127,19 @@ function createNavigation(){
    for(let i=0;i<3;i++)output[i]+=dir[i]*1.48*forward;
    output[3]=clamp(cam[3]+delta-forward,.115,fit[3]*1.25);
    translate(output,x-cv.clientWidth/2,y-cv.clientHeight/2,delta);
+   // The selected word itself guarantees visibility. The point sampling
+   // guard can miss a wide word that spans the screen at maximum zoom.
+   if(a.onPhrase&&!dx&&!dy&&x===cv.clientWidth/2&&y===cv.clientHeight/2&&target<=1.5)return output;
    // Return to the pre-zoom framing. Account for pivot changes in eye
    // space so a spread followed by the inverse pinch restores the rose.
    if(delta>0&&cam[3]<fit[3]){
      let distance=fit[3]-cam[3];
      for(let i=0;i<3;i++)distance-=(cam[i]-fit[i])*dir[i]/1.48;
+     // Keep the word centered until we are pulling back to the flower.
      const k=sat(delta/max(distance,(fit[3]-cam[3])*.15));
-     output[3]=mix(cam[3],fit[3],k);
-     for(let i=0;i<3;i++)output[i]=mix(output[i],fit[i],k);
+     const pull=a.onPhrase?smooth((target-1.5)/2):1;
+     output[3]=mix(output[3],mix(cam[3],fit[3],k),pull);
+     for(let i=0;i<3;i++)output[i]=mix(output[i],fit[i],k*pull);
    }
    translate(output,dx,dy,target);
    return keepVisible(output);
@@ -163,22 +175,23 @@ function createNavigation(){
  function fit(){
    if(!canExplore())return;
    locator.moved();
-   cancel();take();mode(false);overview=null;
+   cancel({settle:false});take();mode(false);overview=null;
    animate(home(),310);
  }
- function zoom(factor,x=cv.clientWidth/2,y=cv.clientHeight*.42){
+ function zoom(factor,x=cv.clientWidth/2,y=cv.clientHeight*(locator.active ? .5 : .42)){
    if(!canExplore())return;
-   locator.moved();
    const from=flight?.to||view||camera(t);
-   cancel();take();
    const to=reframe(anchor(from,x,y),factor);
+   if(to.every((v,i)=>abs(v-from[i])<1e-7))return;
+   locator.moved();
+   cancel({settle:false});take();
    if(closeUp(to)!==closeUp(from))mode(closeUp(to));
    animate(to,215);
  }
  // First orbit to the petal, then follow the marked point into the
  // lettering. Interpolate magnification on a logarithmic scale.
  function focus(to,via,wide,depart){
-   flight=null;cancel();take();mode(!wide);overview=null;
+   cancel({settle:false});take();mode(!wide);overview=null;
    if(reduced){view=to;requestDraw();return}
    const pullback=depart?400:0;
    flight={from:view.slice(),via,to,depart,pullback,start:performance.now(),
