@@ -36,7 +36,7 @@ function softwareRenderer(print=null){
  const vr=new Float32Array(8),vg=new Float32Array(8),vb=new Float32Array(8);
  const x=new Float64Array(8),y=new Float64Array(8),z=new Float64Array(8);
  const u=new Float64Array(8),v=new Float64Array(8);
- let R,G,B,base,contrast,air,midU,midV,radiusU,radiusV,shaded;
+ let R,G,B,base,contrast,air,midU,midV,radiusU,radiusV,shaded,petal,transmission;
  // On slower software renderers use a smaller buffer during playback.
  // Restore full resolution for a paused frame or the final bloom.
  let resize=true,conserve=false,coarse=-1;
@@ -126,7 +126,8 @@ function softwareRenderer(print=null){
    const dd=max(abs(bu*ibx+cu*icx),abs(bu*iby+cu*icy),abs(bv*ibx+cvv*icx),abs(bv*iby+cvv*icy));
    const lod=min(7,max(0,Math.floor(Math.log2(dd+.001)+.24)));
    const tile=levels[lod],stride=4096>>lod,step=1/(1<<lod);
-   const tx=u[a],ty=v[a];
+   const tx=u[a],ty=v[a],reverse=petal&&area>0;
+   const lip=x[6]+x[7]>x[0]+x[1];
    for(let j=y0;j<=y1;j++){
      let b1=(x0-ax)*ibx+(j-ay)*iby,c1=(x0-ax)*icx+(j-ay)*icy;
      let n=j*width+x0;
@@ -134,7 +135,12 @@ function softwareRenderer(print=null){
        if(b1<0||c1<0||b1+c1>1)continue;
        const inv=za+bz*b1+cz*c1;
        if(inv<=depth[n]&&!air)continue;
-       const sx=tx+bu*b1+cu*c1,sy=ty+bv*b1+cvv*c1;
+       let sx=tx+bu*b1+cu*c1;
+       let sy=ty+bv*b1+cvv*c1;
+       if(reverse){
+         if(lip)sy=2*midV-sy;
+         else sx=2*midU-sx;
+       }
        let ink=0;
        if(abs(sx-midU)<=radiusU&&abs(sy-midV)<=radiusV){
          const px=sx*step-.5,py=sy*step-.5;
@@ -146,7 +152,12 @@ function softwareRenderer(print=null){
          rgba[ptr]+=lum*R;rgba[ptr+1]+=lum*G;rgba[ptr+2]+=lum*B;
        }else{
          depth[n]=inv;
-         if(shaded){
+         if(petal&&shaded){
+           const thru=transmission*(1-ink/255);
+           rgba[ptr]=lum*(ra+rb*b1+rc*c1)+7+thru*rgba[ptr]+ink*.11;
+           rgba[ptr+1]=lum*(ga+gb*b1+gc*c1)+2+thru*rgba[ptr+1]+ink*.18;
+           rgba[ptr+2]=lum*(ba+bb*b1+bc*c1)+6+thru*rgba[ptr+2]+ink*.16;
+         }else if(shaded){
            rgba[ptr]=lum*(ra+rb*b1+rc*c1)+7;
            rgba[ptr+1]=lum*(ga+gb*b1+gc*c1)+2;
            rgba[ptr+2]=lum*(ba+bb*b1+bc*c1)+6;
@@ -170,6 +181,7 @@ function softwareRenderer(print=null){
    const cam=print?camera(dur,true):view||camera(t),{right,up,dir}=basis(cam);
    const frameWidth=cam[3]*max(1,width/height*1.23),d=cam[3]*1.48,lens=width*d/frameWidth;
    const now=stamp+.31*(1-smooth(stamp/3.6)),soft=smooth((frameWidth-.68)/3.92);
+   const pose=growthAt(stamp);
    const distant=moving&&soft>.93;
    const normals=obj.normals;
    const key=dir.map((q,i)=>-.43*right[i]+.76*up[i]+.58*q);
@@ -178,7 +190,7 @@ function softwareRenderer(print=null){
    const colour=smooth(reveal/.28);
    // Draw all landed phrases before the remaining airborne ones.
    for(let pass=reveal===1?1:0;pass<(now<4.4||reveal>0?2:1);pass++){
-     for(let m=V.length-160;m>=0;m-=160){
+     for(let m=0;m<V.length;m+=160){
        const chosen=mark&&m===mark.index*160;
        const kind=V[m+3],green=kind<0,land=V[m+7];
        // The CPU path follows the same arc and release order as the shader.
@@ -217,7 +229,8 @@ function softwareRenderer(print=null){
        }
        const flying=now<4.4&&land>now&&reveal<1;
        if((flying||free>.965)!==(pass===1))continue;
-       const open=smooth((now-5.37+max(0,kind)+(print?0:rhythm.swell*.101))/2.65);
+       const open=unfurl(stamp,kind,print?0:rhythm.swell);
+       const part=max(0,-kind)*8;
        let bend=0,scatter=0;
        if(brushing&&!green){
          const index=m/160;
@@ -233,14 +246,15 @@ function softwareRenderer(print=null){
        let fly=0,light=1,ox=0,oy=0,oz=0,sz=0;
        if(flying){
          const s=noise(seed*1087.27),h=noise(seed*77.22),zz=noise(seed*2918.77);
-         const f=max(0,1-(land-now)/(.78+1.48*zz)),near=h**44;
+         const f=1-(land-now)/(.74+1.29*zz),near=h**44;
          if(!released&&(f<0||(near<.032&&f<.14)))continue;
-         const travel=(1-f)**2,angle=2*PI*s+travel*(.48+zz*.68),spread=.15+3.7*travel;
+         const travel=(1-f)**2,angle=2*PI*s+travel*(.48+zz*.68),spread=(.15+3.7*travel)*min(1,frameWidth*.176);
          ox=sin(angle)*spread*(2.3+h*3.6);oy=cos(angle)*spread*(2.2+zz*3.3);
-         oz=(zz-.39)*5.3+near*2.1;
+         oz=((zz-.39)*4.4+near*1.87)*min(1,d*.128);
          fly=1-smooth((f-.59)/.41);
-         light=mix(1,(.023+.23*zz*zz+.79*near)*smooth((f-.05)/.44),fly);
-         sz=(.013+.021*zz+.145*near)*(.78+.28*h);
+         const spark=1-smooth((now-.67)/.94);
+         light=mix(1,(.035+.18*zz*zz+.77*near)*smooth((f-.05)/.44)*(1+1.8*spark),smooth(fly/.042));
+         sz=(.013+.021*zz+.145*near)*(.78+.28*h)*min(1,frameWidth*.2)*(1+.74*spark);
        }
        light=energy*mix(light,emission,free);
        if(bend>0){
@@ -252,9 +266,9 @@ function softwareRenderer(print=null){
        let homeX=0,homeY=0,homeZ=0;
        if(free>0||scatter>0){
          const a=m+40,b=m+100;
-         homeX=.5*mix(V[a+4]+V[b+4],V[a]+V[b],open)-cam[0];
-         homeY=.5*mix(V[a+5]+V[b+5],V[a+1]+V[b+1],open)-cam[1];
-         homeZ=.5*mix(V[a+6]+V[b+6],V[a+2]+V[b+2],open)-cam[2];
+         homeX=.5*mix(V[a+4]+V[b+4],V[a]+V[b],open);
+         homeY=.5*mix(V[a+5]+V[b+5],V[a+1]+V[b+1],open);
+         homeZ=.5*mix(V[a+6]+V[b+6],V[a+2]+V[b+2],open);
          sz*=1-free;
        }
        // Decimating one row independently tears the shared boundary.
@@ -263,12 +277,19 @@ function softwareRenderer(print=null){
        midU=V[m+8]*4096;midV=V[m+9]*4096;radiusU=V[m+10]*2048;radiusV=V[m+11]*2048;
        for(let col=0;col<=6;col+=stride)for(let j=col;j<=col+1;j++){
          const k=m+20*j;
-         let X=mix(V[k+4],V[k],open)-cam[0],Y=mix(V[k+5],V[k+1],open)-cam[1],Z=mix(V[k+6],V[k+2],open)-cam[2];
+         let X=mix(V[k+4],V[k],open),Y=mix(V[k+5],V[k+1],open),Z=mix(V[k+6],V[k+2],open);
          if(free>0||scatter>0){X=mix(X,homeX,free+scatter);Y=mix(Y,homeY,free+scatter);Z=mix(Z,homeZ,free+scatter)}
+         if(pose){
+           const tmp=pose[part]*X+pose[part+1]*Y+pose[part+4];
+           Y=pose[part+2]*X+pose[part+3]*Y+pose[part+5];
+           Z=pose[part+7]*Z+pose[part+6];
+           X=tmp;
+         }
+         X-=cam[0];Y-=cam[1];Z-=cam[2];
          let sx=X*right[0]+Y*right[1]+Z*right[2],sy=X*up[0]+Y*up[1]+Z*up[2],szEye=X*dir[0]+Y*dir[1]+Z*dir[2];
          if(fly>0){
            sx=mix(sx,ox+.31*sx+sz*V[k+12]*V[k+15],fly);
-           sy=mix(sy,oy+.53*sy-sz*V[k+13],fly);
+           sy=mix(sy,oy+.76*sy-sz*V[k+13],fly);
            szEye=mix(szEye,oz+.20*szEye,fly);
          }
          if(bend>0){sx+=ox+sz*V[k+12]*V[k+15];sy+=oy-sz*V[k+13];szEye+=oz}
@@ -288,8 +309,15 @@ function softwareRenderer(print=null){
        fly=mix(fly,1,free)+scatter*.96;
        air=(pass===1&&fly>.01)||bend>.57;
        light*=1-1.94*fly*(1-fly);
-       contrast=mix(1.32-1.165*soft,1.3,fly);
-       const film=(1-fly)*255*(.04+.596*soft)*(.16+.84*soft)*(green?.75:1);
+       if(flying&&reveal===0){
+         const y=(top+bottom)*.5/height;
+         light*=mix(1,smooth((y-.06)/.15)*smooth((.87-y)/.18),fly);
+       }
+       petal=!green&&!chosen&&!air&&fly<.01;
+       const fine=petal?smooth((6-(bottom-top))/5):0;
+       transmission=petal?.33*soft*smooth((kind-.08)/.81):0;
+       contrast=petal?(1.32-.38*fine)*(.78+.44*seed):mix(1.32-1.165*soft,1.3,fly);
+       const film=(1-fly)*255*(petal?.012+(.14+.194*fine)*soft:(.04+.596*soft)*(.16+.84*soft)*(green?.75:1));
        shaded=fly===0&&soft>.05&&!air;
        let lit=1;
        if(!shaded||!normals){
@@ -331,7 +359,7 @@ function softwareRenderer(print=null){
          // Integrate tiny lettering into a constant tone during motion.
          // The camera closeup and all settled frames retain full type.
          base=film;
-         if(distant&&conserve){base+=contrast*27;contrast=0}
+         if(distant&&conserve){base+=contrast*(petal?52:27);contrast=0}
          for(let j=0;j<6;j+=stride){
            draw(j,j+stride,j+1);draw(j+1,j+stride,j+stride+1);
          }

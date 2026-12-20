@@ -7,7 +7,7 @@ function createNavigation(){
  const fingers=new Map();
  const clamp=(x,a,b)=>min(b,max(a,x));
  const canExplore=()=>ready&&!heart.open&&!gift.playing&&!gift.cover&&!heart.modal&&!scrubbing;
- const home=()=>camera(dur);
+ const home=()=>camera(t<growthEnd?t:dur);
  const closeUp=cam=>cam[3]<home()[3]*.62;
  let drag=null,flight=null,previousTap=null,scroll=null,scrollTimer;
  let pan=false,hoverAfter=0,scatterTimer,overview;
@@ -65,12 +65,25 @@ function createNavigation(){
  function surface(){
    if(source===model&&stamp===t&&swell===rhythm.swell)return points;
    source=model;stamp=t;swell=rhythm.swell;
-   const v=model.verts;
+   const v=model.verts,pose=growthAt(t);
+   const landed=t+.31*(1-smooth(t/3.6));
    points=new Float32Array(model.launch.length*3);
-   for(let i=40,j=0;i<v.length;i+=160){
-     const k=smooth((t-5.37+max(0,v[i+3])+.101*swell)/2.65);
+   let j=0;
+   for(let i=40;i<v.length;i+=160){
+     const k=unfurl(t,v[i+3],swell);
+     if(pose){
+       // Anchor a gesture on the growing plant, skipping airborne words.
+       if(v[i+7]>landed)continue;
+       const p=max(0,-v[i+3])*8;
+       const x=mix(v[i+4],v[i],k),y=mix(v[i+5],v[i+1],k),z=mix(v[i+6],v[i+2],k);
+       points[j++]=pose[p]*x+pose[p+1]*y+pose[p+4];
+       points[j++]=pose[p+2]*x+pose[p+3]*y+pose[p+5];
+       points[j++]=pose[p+7]*z+pose[p+6];
+       continue;
+     }
      for(let a=0;a<3;a++)points[j++]=mix(v[i+4+a],v[i+a],k);
    }
+   points=points.subarray(0,j);
    return points;
  }
  function project(cam,x,y,guard=false){
@@ -155,7 +168,7 @@ function createNavigation(){
    next[5]=clamp(cam[5]+(dy*c+dx*s)*speed*.88,-1.49,1.49);
    if(!closeUp(cam)){
      const before=basis(cam),after=basis(next);
-     const center=[-cam[0],1.13-cam[1],.42-cam[2]];
+     const center=t<growthEnd?home().slice(0,3).map((x,i)=>x-cam[i]):[-cam[0],1.13-cam[1],.42-cam[2]];
      for(const key of ['right','up','dir']){
        const n=before[key];
        const distance=center[0]*n[0]+center[1]*n[1]+center[2]*n[2];

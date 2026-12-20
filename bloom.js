@@ -7,8 +7,10 @@ function head(x,y,z){
 function stem(y){
   return [-.182*sin(-y*1.26)+.076*y,y,.105*sin(y*1.82)];
 }
+const leafBases=[-2.79,-3.76,-1.64],leafStarts=[.61,.25,1.03];
 function leaf(v,j){
- const [y,l,h,d,w]=[[-2.79,2.33,.86,.49,.51],[-3.76,-2.21,1.31,.27,.53],[-1.64,-1.62,.24,-.62,.34]][j];
+ const y=leafBases[j];
+ const [l,h,d,w]=[[2.33,.86,.49,.51],[-2.21,1.31,.27,.53],[-1.62,.24,-.62,.34]][j];
  const b=stem(y),q=v*2-1;
  return function(u){
   const s=sat(l<0?1-u:u);
@@ -135,7 +137,9 @@ function createRose(atlas,name='',language=1){
   for(let j=0;j<rows;j++){
     let v=(j+.5)/rows,prev=measure(0,v,1),w=0;
     for(let k=1;k<=18;k++){let pt=measure(k/18,v,1);w+=norm(pt,prev);prev=pt}
-    w=w**.78;sum+=w;widths.push(w)
+    // Set larger type on the exposed faces, finer type deep in the cup.
+    const face=type>=0?smooth((v-.26)/.44)*(.48+.52*type):0;
+    w=w**.78*(1-.795*face);sum+=w;widths.push(w)
   }
   let upto=0,done=0;
   for(let j=0;j<rows;j++){
@@ -175,18 +179,18 @@ function createRose(atlas,name='',language=1){
       let [ax,ay,aw,ah,ar]=atlas[id];
       let seed=rand(),land=schedule(timingU,v,rand()),bright=.989+rand()*.022;
       if(style===1 && i===Math.floor(n/2) && j>=17 && j<=18)bright=1.3;
-      const fillX=.914-(ar<3?.04:0);
+      const fillX=(type>=0?.868:.914)-(ar<3?.04:0);
       const focus=highlight&&style===1&&j===17&&i===Math.floor(n/2);
       if(highlight&&style===1&&!focus&&j>=15&&j<=19)bright=.84;
       const fillY=focus
         ? min(.90,max(.47,94*(right-left)*fillX/ar))
-        : min(.9,max(.59,.756*pow(5.5/ar,.19)));
+        : min(.9,max(.56,(type>=0?.746:.756)*pow(5.5/ar,.19)));
       const base=nv/20;
       for(let k=0;k<=seg;k++){
        const s=k/seg,px=mix(left,right,s);
        if(type>=0&&k<seg)us.push(px);
        for(let h=0;h<=1;h++){
-         const py=sat((j+h+(type===-2?(h-.5)*.036:0))/rows);
+         const py=sat((j+h+(type<=-2&&type>=-4?(h-.5)*.036:0))/rows);
          if(type<0){
            const a=at(px,py,1),rgba=paint(px,py);
            const nn=normal(at,px,py,1,a);
@@ -223,11 +227,11 @@ function createRose(atlas,name='',language=1){
  // count, phrases, rows, angular reach, radius, crest, outward curl, roll
    [3, 645,46,2.24, .20, 2.55,.042,.037],
    [3,1100,54,1.98, .45, 2.66,.09, .062],
-   [4,1910,63,1.62, .79, 2.73,.17, .09],
-   [5,2880,68,1.34,1.14, 2.67,.255,.12],
-   [5,3495,70,1.18,1.54, 2.63,.33, .17],
-   [6,4515,73,1.12,2.03, 2.44,.54, .36],
-   [7,5355,76, .96,2.46, 2.12,.69, .52]
+   [4,1910,63,1.49, .82, 2.73,.18, .09],
+   [5,2880,68,1.17,1.21, 2.63,.29, .14],
+   [5,3495,68, .96,1.65, 2.64,.50, .24],
+   [6,4515,68, .82,2.25, 2.38,.81, .40],
+   [7,5355,68, .68,2.98, 1.88,1.10,.52]
  ];
  let budget=total;
  for(let r=0;r<ranks.length;r++){
@@ -239,9 +243,12 @@ function createRose(atlas,name='',language=1){
   for(let k=0;k<m;k++){
    const angle=2*PI*k/m+r*2.39996+.10+.18*rand(),phase=angle+spin;
    const N=Math.floor(amt/m)+(k<amt%m?1:0),radius=R*(.96+.08*rand());
-   const height=H+(.088+.24*f)*(rand()-.5),arc=.95+.12*rand(),wave=rand()*2*PI;
+   const height=H+(.088+.37*f)*(rand()-.5),arc=.95+.12*rand(),wave=rand()*2*PI;
    const shade=.94+rand()*.11;
    const mesh=(phase,rad,peak,skew,frill,rollScale)=>(u,v,opened)=>{
+    // Concentrate the fine rows near the attachment. The broad, folded
+    // outer third has room between lines, even as it rolls toward the eye.
+    v-=f*.197*sin(PI*v);
     // Round the two top corners without a singularity along the lip.
     let q=u*2-1;
     const a=max(0,(abs(q)-.42)/.58),b=max(0,(v-.54)/.46);
@@ -252,7 +259,7 @@ function createRose(atlas,name='',language=1){
     const aq=abs(q),v2=v*v,s=sin(PI*v/2),crest=v**4;
     const edge=(.105*sin(q*4.97+wave)+.041*cos(q*11+phase)+.015*sin(q*21+phase))*(.33+.87*f)*frill;
     const span=(.68+.34*sin(PI*.79*v)+.084*crest)*(1-.055*aq**4);
-    let az=phase+half*q*span*skew-(.71+.48*(1-f))*(1-s)+.13*v2;
+    let az=phase+half*q*span*skew*(opened?1:1+.32*f*f)-(.71+.48*(1-f))*(1-s)+.13*v2;
     let y,rho;
     if(opened){
      // Wrap one side under its neighbour and turn the other out to the light.
@@ -263,13 +270,13 @@ function createRose(atlas,name='',language=1){
      const roll=fold*(.93+.235*sin(wave+q*3.2)+.24*aq)*rollScale;
      y=peak*(v+(.024+.07*f)*sin(PI*v))-roll*lip*lip;
      y+=(edge-shape)*v2*(.6+.65*f)+.056*sin(2.4*q+phase)*v2;
-     rho=.022+body*(v+(.48-.13*f)*sin(PI*v)) + curl*lip;
+     rho=.022+body*(v+(.48-.13*f)*sin(PI*v)) + curl*mix(lip,v**2.1,.58*f*f);
      rho+=rad*(twist-.095*q*q)*s+edge*crest*(.36+.52*f);
      rho+=rad*(.029*sin(3*q+wave)+.01*sin(10*q+phase))*sin(PI*v);
     }else{
-     const rr=.115+.95*f;
-     rho=.02+rr*(.82*sin(PI*.90*v)+.33*v)*(1-.12*q*q+.15*q)+edge*.37*crest;
-     y=v*(2.91-.40*f)+.15*sin(PI*v)+v2*(edge-.22*aq**3+.053*q+.03*sin(phase));
+     const rr=.115+1.02*f;
+     rho=.02+rr*(.78*sin(PI*.94*v)+.31*v)*(1-.12*q*q+.15*q)+edge*.37*crest;
+     y=v*(2.76-.26*f)+.15*sin(PI*v)+v2*(edge*.76-.22*aq**3+.053*q+.03*sin(phase));
      az-=(1-v)*.34;
     }
     return head(rho*sin(az),y,rho*cos(az));
@@ -282,7 +289,7 @@ function createRose(atlas,name='',language=1){
     const q=2*u-1,d=min(1-v,(1-abs(q))*.61),edge=exp(-d*54);
     const veil=exp(-d*9.5);
     const flush=sat(v+.055*sin(q*3.7+wave)+.045*sin(v*6+phase)-.07*q*q);
-    const light=(.205+.597*flush**1.94+.393*veil)*shade*(.945+.1*cos(q*3+wave));
+    const light=(.17+.624*flush**1.94+.31*veil)*shade*(.945+.1*cos(q*3+wave));
     const peach=(1-f)**2;
     if(variety){
       const blush=flush**4+.60*peach;
@@ -290,31 +297,31 @@ function createRose(atlas,name='',language=1){
         light*(variety.green+variety.sun*blush+.20*veil+.36*edge),
         light*(variety.blue+variety.ice*blush+.16*veil+.23*edge),.76*edge+.24*veil];
     }
-    return [light*1.29+.16*edge,light*(.012+.068*flush**4+.194*veil+.157*peach+.40*edge),
-      light*(.123+.097*flush**2+.145*veil+.239*edge),.76*edge+.24*veil];
+    return [light*1.30+.16*edge,light*(.042+.105*flush**4+.194*veil+.157*peach+.34*edge),
+      light*(.226+.13*flush**2+.145*veil+.21*edge),.76*edge+.24*veil];
    };
    petalRanges.push([count,count+N]);
-   surface(N,rows,f,param,paint,(u,v,w)=>.24+3.57*w**1.75+.26*f+.3*v,0,measure);
+   surface(N,rows,f,param,paint,(u,v,w)=>1.41+1.86*w**1.75+.45*f+.65*v,0,measure);
   }
  }
  surface(560,140,-1,(u,v)=>{
   let y=mix(-5.20,.16,v),b=stem(y),r=.041+.029*v+.06*v**20;
   return [b[0]+r*sin(2*PI*u),y,b[2]+r*cos(2*PI*u)]
- },(u,v)=>[.29,.74,.47,.13+.13*sin(2*PI*u)],(u,v,w)=>.22+2.65*w**2.15+.62*v);
+ },(u,v)=>[.29,.74,.47,.13+.13*sin(2*PI*u)],(u,v,w)=>.32+.53*w**2+.22*v);
  budget-=560;
  for(let j=0;j<3;j++){
   let amt=[609,480,265][j],rows=[32,30,23][j]; budget-=amt;
-  surface(amt,rows,-2,(u,v)=>leaf(v,j)(u),(u,v)=>{
+  surface(amt,rows,-2-j,(u,v)=>leaf(v,j)(u),(u,v)=>{
     let mid=abs(v*2-1),vein=exp(-mid*28)*.6+exp(-(1-mid)*24)*.47,b=.74+.19*sin(3*u+.4)+.062*cos(2*PI*u*9-mid*6)+.036*cos(2*PI*u*18-mid*12);
     return [b*(.22+.81*vein),b*(.9+.42*vein),b*(.53+.51*vein),vein*.72];
-   },(u,v,w)=>.46+w**1.68*3.23+.23*u,j===0?1:0);
+   },(u,v,w)=>leafStarts[j]+.28+w**1.68*.81+.53*(j===0?u:1-u),j===0?1:0);
  }
  for(let j=0;j<5;j++){
   let th=2*PI*j/5+.4;
-  surface(Math.floor(budget/5)+(j<budget%5?1:0),22,-3,(u,v)=>{
+  surface(Math.floor(budget/5)+(j<budget%5?1:0),22,-5,(u,v)=>{
    let w=(u-.5)*1.08*(.045+sin(PI*v)**1.17),r=.033+.97*v;
    return head(r*sin(th+w),-.11+v*.64+.046*sin(PI*v)-.24*v**5+.035*sin(6*u),r*cos(th+w))
-  },(u,v)=>[.235,.68,.405,.15],(u,v,w)=>.58+2.95*w**1.6);
+  },(u,v)=>[.235,.68,.405,.15],(u,v,w)=>1.26+1.04*w**1.6+.46*v);
  }
  if(count!==total||ni!==idx.length||nv!==verts.length)throw Error('Geometry count');
  return {verts,idx,normals,launch,langIDs,selection,petalRanges,heart:heartTargets(total)}

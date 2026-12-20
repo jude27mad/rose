@@ -4,23 +4,27 @@ const sat=x=>min(1,max(0,x)), mix=(a,b,k)=>a*(1-k)+b*k, smooth=x=>sat(x)**2*(3-2
 
 const shot=[
  // time, target x y z, field width, angle, elevation, composition roll
- [0,0,-.70,0,6.37,-1.31,.07,-.025],
- [2,0,-.74,0,5.69,-.91,.082,-.04],
- [4.48,0,-.78,.22,5.52,-.5,.1,-.06],
- [5.65,0,.32,.28,5.14,-.34,.34,-.03],
- [7.4,0,1.22,.46,6.37,-.11,.7,.02],
- [8.6,0,1.3,.48,6.23,.26,.924,-.014],
- [9.54,.39,-.42,.20,5.38,.64,.46,-.08],
- [10.45,1.05,-1.844,.52,2.35,.63,.075,-.23],
+ [0,-.36,-4.91,0,2.3,-.73,.08,-.02],
+ [1.06,-.30,-3.67,0,3.72,-.65,.08,-.026],
+ [2.24,-.16,-2.18,.04,5.22,-.55,.096,-.04],
+ [3.40,-.07,-1.40,.15,5.74,-.446,.14,-.048],
+ [4.50,0,-.93,.22,5.34,-.34,.20,-.04],
+ [5.65,0,.50,.32,5.20,-.22,.33,-.03],
+ [7.08,0,1.16,.44,7.98,-.03,.51,.02],
+ [8.35,0,1.21,.48,7.42,.27,.77,-.014],
+ // Skim across the outer lettering before descending to the featured leaf.
+ [9.32,.39,.016,.74,3.10,.244,.245,-.07],
+ [9.90,.56,-.07,.77,2.76,.207,.219,-.105],
+ [10.96,1.02,-1.96,.53,1.7,.28,.041,-.23],
  [11.65,1.086,-2.09,.57,.60,.24,-.02,-.282],
  [12.78,1.013,-2.13,.54,.188,-.036,.135,-.299],
  [13.61,1.001,-2.136,.541,.166,-.12,.164,-.298],
  [14.52,.978,-2.129,.516,.434,-.573,.091,-.14],
  [15.45,.686,-2.164,.35,1.66,-.98,.16,.032],
  [16.45,.144,-1.957,.09,3.67,-1.338,.049,.071],
- [18.12,0,-.978,.14,7.06,-.85,.26,.044],
- [19.88,0,-.924,.25,6.79,-.421,.395,.012],
- [22.2,0,-.815,.34,6.94,-.06,.565,-.049]
+ [18.12,0,-1.05,.14,8.12,-.85,.26,.044],
+ [19.88,0,-1.06,.25,8.04,-.421,.395,.012],
+ [22.2,0,-1.07,.34,8.05,-.06,.53,-.049]
 ];
 function camera(t,print=false){
  let i=0;while(i+2<shot.length && t>shot[i+1][0])i++;
@@ -42,16 +46,17 @@ function camera(t,print=false){
  // the stem upright. Leave space for the controls throughout the orbit.
  const ratio=print?1290/2796:cv.clientWidth/cv.clientHeight;
  const wide=smooth((ratio-.59)/.85),pad=smooth((ratio-.47)/.365);
- const bud=1-smooth((t-4.65)/2.6),flower=1-smooth((t-8.66)/1.32);
+ const bud=1-smooth((t-4.65)/2.6),flower=1-smooth((t-8.42)/.90);
  const end=smooth((t-16.25)/1.90),turn=smooth((t-18.12)/4.08);
  const lean=wide*(.69*bud+.85*end);
  cam[6]-=lean;
- const base=(7.38+bud*(4.49-2.76*wide))*flower+end*(11.5-turn*1.52-wide*(2.06-1.18*turn));
+ const growing=mix(.32,1,smooth((t+.32)/3.9));
+ const base=(8.05+bud*(4.10-2.76*wide))*growing*flower+end*(11.5-turn*1.52-wide*(2.06-1.18*turn));
  const clearance=!print&&cv.clientHeight<545?1.085:1;
  cam[3]=max(cam[3],clearance*base*min(ratio,1/1.23));
  const dx=end*mix(.095,.49+.32*turn,wide);
  const overhead=mix(-1.06,-.555,smooth((t-6.46)/1.82));
- const dy=pad*(flower*mix(overhead,-.62+.31*wide,bud)+end*(mix(.10,.59,turn)+wide*.31-.39));
+ const dy=pad*(growing*flower*mix(overhead,-.62+.31*wide,bud)+end*(mix(.10,.59,turn)+wide*.31-.39));
  if(!print&&!reduced){
    const swell=smooth((cam[3]-1.2)/2.8)*smooth((dur-t)/2);
    cam[3]*=1-swell*(.009*rhythm.beat+.019*rhythm.swell);
@@ -84,18 +89,19 @@ layout(location=10) in vec2 scriptDir;
 layout(location=11) in vec3 openNormal;
 layout(location=12) in vec3 budNormal;
 out vec3 normalEye;
-uniform vec4 u[12];
+uniform vec4 u[24];
 out vec2 st;
 out vec3 eye;
 out vec4 color;
 out vec4 info;
 flat out vec4 atlasRect;
+flat out float turnLip;
 float hash(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 void main(){
  float t=u[0].x+.31*(1.-smoothstep(0.,3.6,u[0].x)), seed=local.z;
  float f=max(0.,opened.w);
- float start=4.37+(1.-f)*1.0;
- float bloom=smoothstep(start,start+2.65,t+u[4].z*.101);
+ float start=${unfurlCore}-${unfurlLead}*f;
+ float bloom=smoothstep(start,start+${unfurlSpan},u[0].x+u[4].z*.101);
  vec3 p=mix(bud.xyz,opened.xyz,bloom);
  float reveal=u[3].y;
  float k=smoothstep(0.,.65,reveal-.21*seed-.13*(1.-f));
@@ -115,6 +121,11 @@ void main(){
    gl_Position=vec4(-2.,-2.,0.,1.);return;
  }
  if(k>0.)p=mix(p,mix(closedOrigin,origin,bloom),loose);
+ if(u[0].x<${growthEnd}){
+   int i=12+2*int(max(0.,-opened.w));
+   vec4 m=u[i],a=u[i+1];
+   p=vec3(dot(m.xy,p.xy),dot(m.zw,p.xy),p.z*a.w)+a.xyz;
+ }
  float angle=u[2].x, tilt=u[2].y, roll=u[2].w;
  float co=cos(angle),si=sin(angle),ct=cos(tilt),sn=sin(tilt);
  vec3 view=vec3(si*ct,sn,co*ct);
@@ -126,7 +137,7 @@ void main(){
  float fly=0., light=1.;
  if(t<4.4&&t<bud.w&&u[3].y<1.){
    float s=hash(seed*1087.27),h=hash(seed*77.22),z=hash(seed*2918.77);
-   float progress=1.-(bud.w-t)/(.78+1.48*z);
+   float progress=1.-(bud.w-t)/(.74+1.29*z);
    float vh=pow(h,44.);
    if(progress<0. || (vh<.032 && progress<.14)){
     if(u[3].y<=0.){gl_Position=vec4(-2.,-2.,0.,1.);return;}
@@ -135,18 +146,20 @@ void main(){
    float e=clamp(progress,0.,1.);
    float move=(1.-e)*(1.-e);
    float th=6.2831853*s+move*(.48+z*.68);
-   float spread=(.15+3.7*move);
+   float spread=(.15+3.7*move)*min(1.,u[2].z*.176);
    float ox=sin(th)*spread*(2.3+h*3.6);
    float oy=cos(th)*spread*(2.2+z*3.3);
-   float oz=(z-.39)*5.3+vh*2.1;
+   float oz=((z-.39)*4.4+vh*1.87)*min(1.,u[1].w*.128);
    fly=1.-smoothstep(.59,1.,e);
    vec2 loc=vec2(local.x*local.w,-local.y);
-   float size=(.013+.021*z+.145*vh)*(.78+.28*h);
+   float spark=1.-smoothstep(.67,1.61,t);
+   float size=(.013+.021*z+.145*vh)*(.78+.28*h)*min(1.,u[2].z*.2)*(1.+.74*spark);
    float whirl=(.72-e)*sin(3.*th)*.24;
    vec2 phrase=mat2(cos(whirl),sin(whirl),-sin(whirl),cos(whirl))*loc*size*(1.-loose);
-   vec3 cloud=vec3(ox,oy,oz)+v*vec3(.31,.53,.20);
+   vec3 cloud=vec3(ox,oy,oz)+v*vec3(.31,.76,.20);
    v=mix(v,cloud,fly)+vec3(phrase*fly,0.);
-   light=mix(1.,(.023+.23*z*z+.79*vh)*smoothstep(.05,.49,e),fly);
+   light=(.035+.18*z*z+.77*vh)*smoothstep(.05,.49,e)*(1.+spark*1.8);
+   light=mix(1.,light,smoothstep(0.,.042,fly));
  }
  if(bend>0.){
    float e=smoothstep(.12,.94,bend);
@@ -196,7 +209,7 @@ void main(){
      light=mix(light,.20+.23*seed,f)*(1.-spin*.3);
    }
  }
- // Blend the airborne lettering while keeping the petals opaque.
+ // Separate the glowing airborne lettering from depth-tested petals.
  if((bend>.57||(bend<=0.&&fly>.01&&(reveal<=0.||loose>.965||t<bud.w)))!=(u[3].x>.5)){
    gl_Position=vec4(-2.,-2.,0.,1.);return;
  }
@@ -210,6 +223,9 @@ void main(){
  normalEye.xy=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*normalEye.xy;
  color=tint;
  atlasRect=rect;
+ // Determine which way the strip runs once per word. On a curling lip
+ // the reverse side is upside down, inside the cup it is mirrored.
+ turnLip=dot(right,vec3(origin.z-.354*origin.y,.354*origin.x,-origin.x));
  info=vec4(fly,light,opened.w,seed);
  // The locator highlights one existing atlas entry on its own triangles.
  if(u[5].y>0.&&gl_VertexID/8==int(u[5].y)-1){
@@ -221,7 +237,7 @@ void main(){
 `,
 "mesh.frag": `#version 300 es
 precision highp float;
-uniform vec4 u[12];
+uniform vec4 u[24];
 uniform highp sampler2D atlas;
 in vec2 st;
 in vec3 eye;
@@ -229,9 +245,16 @@ in vec3 normalEye;
 in vec4 color;
 in vec4 info;
 flat in vec4 atlasRect;
+flat in float turnLip;
 out vec4 frag;
 void main(){
- vec2 coords=atlasRect.xy+atlasRect.zw*st;
+ // Letter each face of a folded petal, including the inside of the cup.
+ vec2 glyph=st;
+ if(!gl_FrontFacing&&info.z>=0.&&info.z<=1.&&info.x<.01){
+   if(turnLip>0.)glyph.y=-glyph.y;
+   else glyph.x=-glyph.x;
+ }
+ vec2 coords=atlasRect.xy+atlasRect.zw*glyph;
  vec2 footprint=max(fwidth(st),vec2(.0001));
  // Fade at the glyph boundary within one pixel. A coarse atlas level can
  // contain marks from nearby words, so don't use it to shade distant petals.
@@ -268,17 +291,31 @@ void main(){
  if(u[4].x>0.)loose=mix(loose,vec3(1.,.48+info.w*.32,.24+info.w*.22),smoothstep(.14,.93,u[4].x));
  if(u[5].x>0.&&fly>.0)loose=mix(loose,vec3(1.,.62,.32),info.w);
  c=mix(c,loose,fly)*u[4].w;
- // Screen-space letter size controls contrast. Up close the text is
- // sharp, at a distance fine strokes merge into the shaded surface.
- float text=mix(1.16,.125,smoothstep(.022,.119,footprint.y));
- text=min(text,mix(1.16,.15,softness));
+ // A thin translucent wash binds the far-away strokes. Fade it out as
+ // individual lines resolve so the paper between the letters goes dark.
+ float fine=smoothstep(.066,.47,footprint.y);
+ float text=mix(1.16,.24,fine);
+ if(info.z>=0. && fly<1.){
+   float distanceFilm=.103+.213*fine+.114*color.w;
+   film=mix(.012,distanceFilm,softness);
+   text=mix(1.32,.94,fine)*mix(.78,1.22,info.w);
+   vec3 blush=vec3(.34,.33,.315)*(.30+.70*min(1.,color.r));
+   c+=blush*ink*(1.-fly)*(.6+.4*softness);
+ }
  float alpha=mix(film+ink*text,ink*1.18,fly);
+ if(fly>0.&&u[0].x<4.4&&u[3].y==0.){
+   // Keep the travelling type out of the header and playback controls.
+   float y=gl_FragCoord.y/u[0].w;
+   float clear=smoothstep(.13,.31,y)*smoothstep(.06,.21,1.-y);
+   alpha*=mix(1.,clear,fly);
+ }
  if(u[5].y>0.)c=mix(c,vec3(.52,.15,.225),.67*(1.-softness));
  if(info.z>1.5){
    frag=vec4(c*info.y*film+vec3(1.,.81,.47)*ink*1.19,1.);
    return;
  }
- frag=vec4(c*info.y*alpha*(1.-1.94*fly*(1.-fly)),1.);
+ float opacity=1.-.33*softness*smoothstep(.08,.89,info.z)*(1.-ink)*(1.-.13*color.w);
+ frag=vec4(c*info.y*alpha*(1.-1.94*fly*(1.-fly)),opacity);
 }
 `,
 "post.vert": `#version 300 es
@@ -583,7 +620,7 @@ function setup(gl,model){
  let screenChanged=true,scale=1,prev=0,slow=0,fast=0,minDelta=16.67;
  let renderW=0,renderH=0;
  const limit=min(8192,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),gl.getParameter(gl.MAX_TEXTURE_SIZE));
- const un=new Float32Array(48);
+ const un=new Float32Array(96);
  let presentFrame=0;
  function present(){
    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null);
@@ -635,6 +672,8 @@ function setup(gl,model){
   }
   gl.viewport(0,0,renderW,renderH);
   un.set(uniforms(t,renderW,renderH,view||camera(t)));
+  const pose=growthAt(t);
+  if(pose)un.set(pose,48);
   un[16]=hasLetters?heart.morph:0;
   un[17]=rhythm.beat;un[18]=rhythm.swell;
   un[19]=.966+.115*rhythm.light+.061*rhythm.beat;
@@ -648,11 +687,13 @@ function setup(gl,model){
   gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   if(heart.progress<1){
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,full);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     ink(un);gl.drawElements(gl.TRIANGLES,num,gl.UNSIGNED_INT,0);
+    gl.disable(gl.BLEND);
   }
   gl.disable(gl.DEPTH_TEST);
   if(t<4.4||heart.progress>0||petals.active){
-    gl.enable(gl.BLEND);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
     un[12]=1;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,quick);
     ink(un);
@@ -740,6 +781,23 @@ function makeLights(){
    points=Array.from({length:count},()=>[rnd(),rnd(),rnd(),rnd()*PI*2,rnd()]);
   }
   pen.clearRect(0,0,w,h);
+  // A point of light rides the real tip of the shoot, then recedes into
+  // the first green sepals. Project it through the same lens as the stem.
+  if(time<2.36&&!reduced&&heart.progress<1){
+    const m=growthAt(time),tip=stem(.16),{right,up,dir}=basis(cam);
+    const point=[tip[0]*m[8]+m[12]-cam[0],tip[1]*m[11]+m[13]-cam[1],tip[2]*m[15]+m[14]-cam[2]];
+    const dot=a=>point[0]*a[0]+point[1]*a[1]+point[2]*a[2];
+    const z=cam[3]*1.48-dot(dir);
+    if(z>.05){
+      const zoom=w*1.48/(scaleFactor()*z),x=w*.5+dot(right)*zoom,y=h*.5-dot(up)*zoom;
+      const fade=(1-smooth((time-1.46)/.9))*(1-heart.progress);
+      const size=min(.17*w,.22*h,zoom*.68);
+      pen.globalAlpha=.68*fade;
+      pen.drawImage(brush,x-size,y-size,size*2,size*2);
+      pen.globalAlpha=fade;
+      pen.drawImage(brush,x-size*.28,y-size*.28,size*.56,size*.56);
+    }
+  }
   const alpha=smooth((cam[3]-.96)/3.35)*smooth((time-2.5)/2.7);
   if(alpha===0)return;
   for(const [a,b,f,phase,depth] of points){

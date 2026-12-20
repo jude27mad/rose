@@ -14,7 +14,7 @@ function petalBrush(){
    let best=Infinity,chosen;
    const threshold=max(12,min(cv.clientWidth,cv.clientHeight)*.035)**2;
    for(const range of model.petalRanges){
-     const open=smooth((t-5.37+V[range[0]*160+3])/2.65);
+     const open=unfurl(t,V[range[0]*160+3],rhythm.swell);
      for(let m=range[0]*160+40;m<range[1]*160;m+=160){
        const ax=mix(V[m+4],V[m],open),ay=mix(V[m+5],V[m+1],open),az=mix(V[m+6],V[m+2],open);
        const a=ax-cam[0],b=ay-cam[1],c=az-cam[2];

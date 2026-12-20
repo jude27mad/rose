@@ -82,7 +82,7 @@ function spotCamera(spot,wide,width,height){
  const scale=Math.max(1,aspect*1.23);
  const pixelWidth=Math.min(.71*width,.19*height*w/h,650,height*.9);
  const size=Math.max(.115,w*width/(pixelWidth*scale));
- const distance=wide?Math.max(7.15,9.75*Math.min(aspect,1/1.23))*1.48:size*1.48;
+ const distance=wide?Math.max(8.15,9.75*Math.min(aspect,1/1.23))*1.48:size*1.48;
  const target=wide?[0,-.38,.24]:center;
  const line=center.map((v,i)=>v+distance*D[i]-target[i]);
  const d=Math.hypot(...line);
