@@ -3,7 +3,7 @@
 function setupLanguages(list, find, choose) {
   const names = {
     English: ['en','English'],
-    Arabic: ['ar','العربية','عربي','العربيه','اللغة العربية','Arabi','Arabe','Arabisch'],
+    Arabic: ['ar','العربية','عربي','العربيه','اللغة العربية','بحبك','Arabi','Arabe','Arabisch'],
     French: ['fr','Français'],
     Spanish: ['es','Español','Castellano'],
     Italian: ['it','Italiano'],

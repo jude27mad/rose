@@ -55,7 +55,8 @@ function cultivar(name){
 function createRose(atlas,name='',language=1){
  const variety=cultivar(name),petalRanges=[];
  const featured=[language,...[0,2,1].filter(x=>x!==language)];
- const highlight=!!variety||language!==1;
+ // The featured Arabic leaf reads بحبك. The regular Arabic phrases stay in the atlas.
+ const leafGlyph=language===1?[1856,3875,405,200,2.025]:atlas[language];
  let rndState=123,rand=()=>((rndState=Math.imul(rndState,1664525)+1013904223>>>0) / 4294967296);
  const total=22186,seg=3, per=2*(seg+1),verts=new Float32Array(total*per*20),idx=new Uint32Array(total*6*seg);
  let nv=0,ni=0,count=0,launch=[],langIDs=[],selection=[];
@@ -160,8 +161,8 @@ function createRose(atlas,name='',language=1){
       original[m]=(atlas[[1,0,2][j-17]][4]+.68)**.77*(j===18?1.17:1.045);
       // Reserve a centered strip on the hero leaf. Limit the longest
       // translations to the area covered by the tightest camera shot.
-      if(j===17&&highlight){
-        const fraction=min(.064,.012*atlas[language][4]+.010);
+      if(j===17){
+        const fraction=min(.064,.012*leafGlyph[4]+.010);
         weights[m]=(l+r)*fraction/(1-fraction);
       }
     }
@@ -176,12 +177,11 @@ function createRose(atlas,name='',language=1){
       if(style===1 && i===Math.floor(n/2)){
        if(j===Math.floor(rows*.5)+2||j===Math.floor(rows*.5)+1)selection.push([id,...at(u,v,1),u,v]);
       }
-      let [ax,ay,aw,ah,ar]=atlas[id];
+      const focus=style===1&&j===17&&i===Math.floor(n/2);
+      let [ax,ay,aw,ah,ar]=focus?leafGlyph:atlas[id];
       let seed=rand(),land=schedule(timingU,v,rand()),bright=.989+rand()*.022;
-      if(style===1 && i===Math.floor(n/2) && j>=17 && j<=18)bright=1.3;
+      if(style===1&&!focus&&j>=15&&j<=19)bright=.68;
       const fillX=(type>=0?.868:.914)-(ar<3?.04:0);
-      const focus=highlight&&style===1&&j===17&&i===Math.floor(n/2);
-      if(highlight&&style===1&&!focus&&j>=15&&j<=19)bright=.84;
       const fillY=focus
         ? min(.90,max(.47,94*(right-left)*fillX/ar))
         : min(.9,max(.56,(type>=0?.746:.756)*pow(5.5/ar,.19)));
@@ -201,8 +201,6 @@ function createRose(atlas,name='',language=1){
            }
            if(focus){
              rgba[0]=1.32;rgba[1]=.95;rgba[2]=.53;
-           }else if(!highlight&&style===1 && i===Math.floor(n/2) && j>=17 && j<=18){
-             rgba[0]+=.24;rgba[2]+=.19;
            }
            for(let d=0;d<3;d++)verts[nv+16+d]=rgba[d]*bright;
            verts[nv+19]=rgba[3];

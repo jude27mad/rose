@@ -2,6 +2,8 @@
 const {PI,sin,cos,sqrt,pow,min,max,abs,exp}=Math;
 const sat=x=>min(1,max(0,x)), mix=(a,b,k)=>a*(1-k)+b*k, smooth=x=>sat(x)**2*(3-2*sat(x));
 
+// Null coordinates track the actual lettering, including on personalized roses.
+const leafTarget=[null,null,null];
 const shot=[
  // time, target x y z, field width, angle, elevation, composition roll
  [0,-.36,-4.91,0,2.3,-.73,.08,-.02],
@@ -12,13 +14,13 @@ const shot=[
  [5.65,0,.50,.32,5.20,-.22,.33,-.03],
  [7.08,0,1.16,.44,7.98,-.03,.51,.02],
  [8.35,0,1.21,.48,7.42,.27,.77,-.014],
- // Skim across the outer lettering before descending to the featured leaf.
- [9.32,.39,.016,.74,3.10,.244,.245,-.07],
- [9.90,.56,-.07,.77,2.76,.207,.219,-.105],
- [10.96,1.02,-1.96,.53,1.7,.28,.041,-.23],
- [11.65,1.086,-2.09,.57,.60,.24,-.02,-.282],
- [12.78,1.013,-2.13,.54,.188,-.036,.135,-.299],
- [13.61,1.001,-2.136,.541,.166,-.12,.164,-.298],
+ // Move down to the leaf while wide, then push in along the lettering.
+ [9.12,.48,-1.39,.42,6.38,.27,.30,-.105],
+ [9.90,.924,-2.06,.48,3.00,.25,.10,-.20],
+ [10.85,1,-2.14,.53,.79,.17,.045,-.266],
+ [11.86,...leafTarget,.216,.025,.09,-.292],
+ [12.55,...leafTarget,.176,-.036,.135,-.299],
+ [13.78,...leafTarget,.176,-.12,.164,-.298],
  [14.52,.978,-2.129,.516,.434,-.573,.091,-.14],
  [15.45,.686,-2.164,.35,1.66,-.98,.16,.032],
  [16.45,.144,-1.957,.09,3.67,-1.338,.049,.071],
@@ -29,9 +31,15 @@ const shot=[
 function camera(t,print=false){
  let i=0;while(i+2<shot.length && t>shot[i+1][0])i++;
  const a=shot[i],b=shot[i+1], dt=b[0]-a[0],k=sat((t-a[0])/dt);
+ const word=model?.selection[0]??[1,1.004,-2.147,.5343];
  const cam=a.slice(1).map((_,c)=>{
    let col=c+1;
-   const f=n=>col===4?Math.log(shot[n][col]):shot[n][col];
+   const f=n=>{
+     const key=shot[n];
+     // Frame the short Arabic word more tightly than longer translations.
+     if(col===4)return Math.log(key[col]*(key[1]===null&&word[0]===1 ? .70 : 1));
+     return key[col]??word[col];
+   };
    const slope=n=>(f(n+1)-f(n))/(shot[n+1][0]-shot[n][0]);
    const m=n=>{
     if(n===0)return slope(n);
@@ -495,7 +503,7 @@ const phrases=[
 // Load the lettering in separate strips and upload each at its original offset.
 const masks=Array.from({length:4},(_,i)=>{
  const image=new Image();
- image.src='./assets/lettering-'+i+'.png';
+ image.src='./assets/lettering-'+i+'.png'+(i===3?'?v=13':'');
  return image;
 });
 const $=x=>document.querySelector(x);
