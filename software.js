@@ -104,24 +104,6 @@ function softwareRenderer(print=null){
    const ra=vr[a],rb=vr[b]-ra,rc=vr[c]-ra;
    const ga=vg[a],gb=vg[b]-ga,gc=vg[c]-ga;
    const ba=vb[a],bb=vb[b]-ba,bc=vb[c]-ba;
-   // Fast path for the distant, solid surface on slow CPUs.
-   if(!contrast){
-     for(let j=y0;j<=y1;j++){
-       let b1=(x0-ax)*ibx+(j-ay)*iby,c1=(x0-ax)*icx+(j-ay)*icy;
-       let n=j*width+x0;
-       for(let i=x0;i<=x1;i++,n++,b1+=ibx,c1+=icx){
-         if(b1<0||c1<0||b1+c1>1)continue;
-         const inv=za+bz*b1+cz*c1;
-         if(inv<=depth[n])continue;
-         depth[n]=inv;
-         const ptr=4*n;
-         rgba[ptr]=base*(ra+rb*b1+rc*c1)+7;
-         rgba[ptr+1]=base*(ga+gb*b1+gc*c1)+2;
-         rgba[ptr+2]=base*(ba+bb*b1+bc*c1)+6;
-       }
-     }
-     return;
-   }
    const bu=u[b]-u[a],cu=u[c]-u[a],bv=v[b]-v[a],cvv=v[c]-v[a];
    const dd=max(abs(bu*ibx+cu*icx),abs(bu*iby+cu*icy),abs(bv*ibx+cvv*icx),abs(bv*iby+cvv*icy));
    const lod=min(7,max(0,Math.floor(Math.log2(dd+.001)+.24)));
@@ -182,7 +164,6 @@ function softwareRenderer(print=null){
    const frameWidth=cam[3]*max(1,width/height*1.23),d=cam[3]*1.48,lens=width*d/frameWidth;
    const now=stamp+.31*(1-smooth(stamp/3.6)),soft=smooth((frameWidth-.68)/3.92);
    const pose=growthAt(stamp);
-   const distant=moving&&soft>.93;
    const normals=obj.normals;
    const key=dir.map((q,i)=>-.43*right[i]+.76*up[i]+.58*q);
    const reveal=print?0:heart.progress,radius=frameWidth*heart.radius/cv.clientWidth,rise=heart.rise;
@@ -356,10 +337,9 @@ function softwareRenderer(print=null){
            const gain=l*light*(1+V[k+19]*.42);
            vr[j]=gain*V[k+16];vg[j]=gain*V[k+17];vb[j]=gain*V[k+18];
          }
-         // Integrate tiny lettering into a constant tone during motion.
-         // The camera closeup and all settled frames retain full type.
+         // Keep the lettering in motion. The reduced playback buffer and
+         // mipmapped glyphs already limit the work on slower CPUs.
          base=film;
-         if(distant&&conserve){base+=contrast*(petal?52:27);contrast=0}
          for(let j=0;j<6;j+=stride){
            draw(j,j+stride,j+1);draw(j+1,j+stride,j+stride+1);
          }
