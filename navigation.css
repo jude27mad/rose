@@ -12,6 +12,7 @@ footer nav,footer button,#cameraTools{pointer-events:auto}
 #actions[hidden]~#cameraTools{display:none}
 #cameraTools i{height:16px;margin:0 4px;border-left:1px solid #ffe4e733}
 #cameraTools button{
+  touch-action:manipulation;
   display:flex;align-items:center;justify-content:center;gap:6px;
   width:auto;min-width:40px;height:40px;border-radius:22px;padding:0 11px;
   color:#ffe8ec;font-weight:500;font-size:13px;

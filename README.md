@@ -6,7 +6,7 @@
 
 The stem grows first, leaves unfurl at their joints, and a bud forms before the petals open from the outside in. The camera then moves directly to the gold lettering on the leaf. Seek to 12–13 seconds to see بحبك on the original rose or the selected translation on a gift.
 
-Drag to rotate. Pinch or scroll to zoom. Use two fingers or Shift and drag to pan. Tap the speaker for music. Choose a language to find its words on three different petals.
+Drag to rotate at any zoom level. Slide two fingers to move, or spread and pinch them to zoom around their midpoint. Choose Move to pan with one finger. Your choice stays active until you switch tools. Fit brings the whole rose back into view. With a mouse, scroll to zoom or hold Shift and drag to pan. Tap the speaker for music. Choose a language to find its words on three different petals.
 
 The translations include gendered forms and have not all been independently verified by native speakers.
 

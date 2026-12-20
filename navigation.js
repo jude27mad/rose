@@ -10,8 +10,8 @@ function createNavigation(){
  const home=()=>camera(t<growthEnd?t:dur);
  const closeUp=cam=>cam[3]<home()[3]*.62;
  let drag=null,flight=null,previousTap=null,scroll=null,scrollTimer;
- let pan=false,hoverAfter=0,scatterTimer,overview;
- if(matchMedia('(pointer:fine)').matches)tips.textContent='Drag to rotate · Scroll to zoom · Click a petal for words';
+ let pan=false,hoverAfter=0,scatterTimer;
+ const fine=matchMedia('(pointer:fine)');
 
  function mode(value){
    if(pan===value)return;
@@ -22,7 +22,9 @@ function createNavigation(){
  }
  function sync(){
    tools.hidden=playing;
-   if(!view){overview=null;mode(!playing&&closeUp(camera(t)))}
+   tips.textContent=fine.matches
+     ? (pan?'Drag to move':'Drag to rotate')+' · Scroll to zoom · Click a petal for words'
+     : (pan?'Drag to move':'Drag to rotate')+' · Two fingers to move or zoom';
  }
  function stopScroll(){
    clearTimeout(scrollTimer);
@@ -46,21 +48,18 @@ function createNavigation(){
    flight=null;
    clearTimeout(scatterTimer);
    tips.hidden=true;
-   if(!view){
-     view=camera(t);
-     if(playing)mode(closeUp(view));
-   }
+   if(!view)view=camera(t);
    if(playing)play(false);
    petals.stop();
    hoverAfter=performance.now()+320;
  }
  function changeMode(value){
    if(!canExplore())return;
-   cancel();take();mode(value);
+   take();cancel({settle:false});mode(value);sync();
  }
 
- // Cache one sample per phrase while playback is paused. Project them only
- // when picking a zoom anchor or keeping a moved rose within reach.
+ // Cache the center of each phrase at this animation time. Sample depth
+ // once per gesture. No mesh scans or position corrections during a drag.
  let source,stamp,swell,points;
  function surface(){
    if(source===model&&stamp===t&&swell===rhythm.swell)return points;
@@ -71,113 +70,95 @@ function createNavigation(){
    let j=0;
    for(let i=40;i<v.length;i+=160){
      const k=unfurl(t,v[i+3],swell);
+     if(pose&&v[i+7]>landed)continue;
+     const x=mix(v[i+4]+v[i+64],v[i]+v[i+60],k)*.5;
+     const y=mix(v[i+5]+v[i+65],v[i+1]+v[i+61],k)*.5;
+     const z=mix(v[i+6]+v[i+66],v[i+2]+v[i+62],k)*.5;
      if(pose){
        // Anchor a gesture on the growing plant, skipping airborne words.
-       if(v[i+7]>landed)continue;
        const p=max(0,-v[i+3])*8;
-       const x=mix(v[i+4],v[i],k),y=mix(v[i+5],v[i+1],k),z=mix(v[i+6],v[i+2],k);
        points[j++]=pose[p]*x+pose[p+1]*y+pose[p+4];
        points[j++]=pose[p+2]*x+pose[p+3]*y+pose[p+5];
        points[j++]=pose[p+7]*z+pose[p+6];
        continue;
      }
-     for(let a=0;a<3;a++)points[j++]=mix(v[i+4+a],v[i+a],k);
+     points[j++]=x;points[j++]=y;points[j++]=z;
    }
    points=points.subarray(0,j);
    return points;
  }
- function project(cam,x,y,guard=false){
+ function depthAt(cam,x,y){
+   // The phrase finder already supplies an exact pivot.
+   if(locator.spot?.center.every((v,i)=>abs(cam[i]-v)<.00001))return cam[3];
    const {right,up,dir}=basis(cam),p=surface();
    const w=cv.clientWidth,h=cv.clientHeight,d=cam[3]*1.48,lens=1.48*w/scaleFactor();
-   let best=Infinity,hit=null;
+   // Empty space follows the current plane, even after moving off screen.
+   let best=Infinity,width=cam[3];
    for(let j=0;j<p.length;j+=3){
      const a=p[j]-cam[0],b=p[j+1]-cam[1],c=p[j+2]-cam[2];
      const z=d-a*dir[0]-b*dir[1]-c*dir[2];
      if(z<.04)continue;
      const k=lens/z;
-     const sx=w*.5+k*(a*right[0]+b*right[1]+c*right[2]);
-     const sy=h*.5-k*(a*up[0]+b*up[1]+c*up[2]);
-     const dx=(guard?clamp(sx,.31*w,.69*w):x)-sx;
-     const dy=(guard?clamp(sy,.28*h,.57*h):y)-sy;
-     if(guard&&dx===0&&dy===0)return null;
-     const cost=dx*dx+dy*dy+(guard?0:780*z/d);
-     if(cost<best){best=cost;hit={dx,dy,sx,sy,width:z/1.48}}
+     const dx=x-w*.5-k*(a*right[0]+b*right[1]+c*right[2]);
+     const dy=y-h*.5+k*(a*up[0]+b*up[1]+c*up[2]);
+     const dist=dx*dx+dy*dy;
+     if(dist>40*40)continue;
+     const cost=dist+780*z/d;
+     if(cost<best){best=cost;width=z/1.48}
    }
-   return hit;
- }
- function translate(cam,dx,dy,width){
-   const {right,up}=basis(cam),unit=width*scaleFactor()/cv.clientWidth;
-   for(let i=0;i<3;i++)cam[i]+=unit*(dy*up[i]-dx*right[i]);
- }
- function keepVisible(cam){
-   const edge=project(cam,0,0,true);
-   if(edge)translate(cam,edge.dx,edge.dy,edge.width);
-   return cam;
+   return width;
  }
  function anchor(cam,x,y){
-   const fit=home();
-   if(abs(cam[3]-fit[3])<.001)overview=cam.slice();
-   else if(!overview||overview[4]!==cam[4]||overview[5]!==cam[5])overview=fit;
-   // The phrase finder supplies an exact surface pivot. A nearby sample from
-   // another row can be at a different depth, especially on curled petals.
-   if(closeUp(cam)&&locator.spot?.center.every((v,i)=>abs(cam[i]-v)<.00001)){
-     return {cam:cam.slice(),width:cam[3],x,y,onPhrase:true};
-   }
-   const hit=project(cam,x,y);
-   // A pinch on empty space should still bring the nearest part closer.
-   if(hit&&Math.hypot(hit.dx,hit.dy)>40){x=hit.sx;y=hit.sy}
-   const width=clamp(hit?.width||cam[3],.115,cam[3]*1.25);
-   return {cam:cam.slice(),width,x,y};
+   return {cam:cam.slice(),width:depthAt(cam,x,y),axes:basis(cam),
+     x:x-cv.clientWidth/2,y:y-cv.clientHeight/2,
+     scale:scaleFactor()/cv.clientWidth,limit:home()[3]*2.5};
  }
  function reframe(a,factor,dx=0,dy=0){
-   const {cam,width,x,y}=a,output=cam.slice(),fit=overview||home();
-   const target=clamp(width*factor,.115,width+max(0,fit[3]*1.25-cam[3]));
+   const {cam,width,x,y,scale,limit,axes:{right,up,dir}}=a;
+   const target=clamp(width*factor,min(width,.07),max(width,limit));
    const delta=target-width;
-   // Move the orbit pivot up to the picked surface gradually. This is an
-   // eye-preserving change of coordinates even on steep, curled petals.
-   const forward=(cam[3]-width)*smooth((1-factor)/.28);
-   const {dir}=basis(cam);
-   for(let i=0;i<3;i++)output[i]+=dir[i]*1.48*forward;
-   output[3]=clamp(cam[3]+delta-forward,.115,fit[3]*1.25);
-   translate(output,x-cv.clientWidth/2,y-cv.clientHeight/2,delta);
-   // The selected word itself guarantees visibility. The point sampling
-   // guard can miss a wide word that spans the screen at maximum zoom.
-   if(a.onPhrase&&!dx&&!dy&&x===cv.clientWidth/2&&y===cv.clientHeight/2&&target<=1.5)return output;
-   // Return to the pre-zoom framing. Account for pivot changes in eye
-   // space so a spread followed by the inverse pinch restores the rose.
-   if(delta>0&&cam[3]<fit[3]){
-     let distance=fit[3]-cam[3];
-     for(let i=0;i<3;i++)distance-=(cam[i]-fit[i])*dir[i]/1.48;
-     // Keep the word centered until we are pulling back to the flower.
-     const k=sat(delta/max(distance,(fit[3]-cam[3])*.15));
-     const pull=a.onPhrase?smooth((target-1.5)/2):1;
-     output[3]=mix(output[3],mix(cam[3],fit[3],k),pull);
-     for(let i=0;i<3;i++)output[i]=mix(output[i],fit[i],k*pull);
-   }
-   translate(output,dx,dy,target);
-   return keepVisible(output);
+   // Keep the original point under the moving midpoint, in both directions.
+   // Slide the pivot along the sightline without changing the eye position.
+   const out=cam.slice();
+   out[3]=max(.07,mix(cam[3]+delta,target,smooth(abs(factor-1)/.25)));
+   const forward=(cam[3]+delta-out[3])*1.48;
+   const sx=(x*delta+dx*target)*scale,sy=(y*delta+dy*target)*scale;
+   for(let i=0;i<3;i++)out[i]+=dir[i]*forward+up[i]*sy-right[i]*sx;
+   return out;
  }
 
- // Preserve the screen location of the bloom as it turns. Compensate for
- // the cinematic camera roll, particularly in the wide-screen composition.
- function orbit(cam,dx,dy){
-   const next=cam.slice(),c=cos(cam[6]),s=sin(cam[6]);
-   const size=min(cv.clientWidth,cv.clientHeight*.85);
-   const speed=3.32*clamp(cam[3]/home()[3],.2,1)/size;
-   next[4]-=(dx*c-dy*s)*speed;
-   next[5]=clamp(cam[5]+(dy*c+dx*s)*speed*.88,-1.49,1.49);
-   if(!closeUp(cam)){
-     const before=basis(cam),after=basis(next);
-     const center=t<growthEnd?home().slice(0,3).map((x,i)=>x-cam[i]):[-cam[0],1.13-cam[1],.42-cam[2]];
-     for(const key of ['right','up','dir']){
-       const n=before[key];
-       const distance=center[0]*n[0]+center[1]*n[1]+center[2]*n[2];
-       for(let i=0;i<3;i++)next[i]+=(n[i]-after[key][i])*distance;
-     }
-   }
-   return keepVisible(next);
+ // Turn about screen axes so the same swipe always gives the same angle,
+ // even on a rolled close-up or when crossing the top of the flower.
+ function pivot(cam){
+   if(closeUp(cam))return cam.slice(0,3);
+   return t<growthEnd?home().slice(0,3):[0,1.13,.42];
  }
-
+ function orbit(cam,center,dx,dy){
+   const distance=Math.hypot(dx,dy);
+   if(!distance)return cam;
+   const angle=distance*3.32/min(cv.clientWidth,cv.clientHeight*.85);
+   const a=-dx/distance,b=dy/distance,c=cos(angle),s=sin(angle);
+   const {right,up,dir}=basis(cam),R=[],U=[],D=[];
+   // Rotate the camera frame in the plane spanned by the drag and view.
+   for(let i=0;i<3;i++){
+     const tangent=a*right[i]+b*up[i],change=(c-1)*tangent-s*dir[i];
+     R[i]=right[i]+a*change;
+     U[i]=up[i]+b*change;
+     D[i]=c*dir[i]+s*tangent;
+   }
+   const out=cam.slice();
+   const flat=Math.hypot(D[0],D[2]);
+   const yaw=flat<1e-8?cam[4]:Math.atan2(D[0],D[2]);
+   const horizontal=v=>v[0]*cos(yaw)-v[2]*sin(yaw);
+   out[4]=yaw;
+   out[5]=Math.atan2(D[1],flat);
+   out[6]=Math.atan2(horizontal(U),horizontal(R));
+   // Preserve the bloom's screen position after it has been panned.
+   const along=v=>v[0]*(center[0]-cam[0])+v[1]*(center[1]-cam[1])+v[2]*(center[2]-cam[2]);
+   const x=along(right),y=along(up),z=along(dir);
+   for(let i=0;i<3;i++)out[i]=center[i]-x*R[i]-y*U[i]-z*D[i];
+   return out;
+ }
  function animate(to,ms){
    if(reduced){view=to;requestDraw();return}
    const from=view.slice();
@@ -188,23 +169,23 @@ function createNavigation(){
  function fit(){
    if(!canExplore())return;
    locator.moved();
-   cancel({settle:false});take();mode(false);overview=null;
-   animate(home(),310);
+   cancel({settle:false});take();
+   const target=home();
+   animate(target,310+45*abs(Math.log(target[3]/view[3])));
  }
- function zoom(factor,x=cv.clientWidth/2,y=cv.clientHeight*(locator.active ? .5 : .42)){
+ function zoom(factor,x=cv.clientWidth/2,y=cv.clientHeight/2){
    if(!canExplore())return;
    const from=flight?.to||view||camera(t);
    const to=reframe(anchor(from,x,y),factor);
    if(to.every((v,i)=>abs(v-from[i])<1e-7))return;
    locator.moved();
    cancel({settle:false});take();
-   if(closeUp(to)!==closeUp(from))mode(closeUp(to));
    animate(to,215);
  }
  // First orbit to the petal, then follow the marked point into the
  // lettering. Interpolate magnification on a logarithmic scale.
  function focus(to,via,wide,depart){
-   cancel({settle:false});take();mode(!wide);overview=null;
+   cancel({settle:false});take();
    if(reduced){view=to;requestDraw();return}
    const pullback=depart?400:0;
    flight={from:view.slice(),via,to,depart,pullback,start:performance.now(),
@@ -224,6 +205,12 @@ function createNavigation(){
    if(!flight)return false;
    const {from,to,start,ms}=flight;
    const f=sat((now-start)/ms);
+   if(flight.pivot){
+     const k=1-(1-f)**3;
+     view=orbit(from,flight.pivot,flight.dx*k,flight.dy*k);
+     if(f===1)flight=null;
+     return true;
+   }
    if(f===1){view=to;flight=null;return true}
    if(flight.focus){
      const {via,depart,pullback}=flight;
@@ -235,8 +222,9 @@ function createNavigation(){
      else view=interpolate(via,to,smooth((elapsed-700)/750));
      return true;
    }
-   const k=1-(1-f)**3;
-   view=from.map((v,i)=>mix(v,to[i],k));
+   // A pullback from a single word can span more than 60×. Ease the
+   // magnification so the first frame does not skip most of the detail.
+   view=interpolate(from,to,smooth(f));
    return true;
  }
 
@@ -246,13 +234,20 @@ function createNavigation(){
  }
  function begin(e,continuing=false){
    const g=gesture(),multi=!!g.span;
-   const panning=multi||continuing||pan||e.shiftKey||e.button!==0;
-   drag={...g,mode:pan,cam:view.slice(),moving:multi||continuing,panning,
-     anchor:panning?anchor(view,g.x,g.y):null,
+   // Rebase when a finger lands or lifts. A pinch never changes the
+   // selected one-finger tool, and its final release cannot count as a tap.
+   const panning=multi||pan||(!continuing&&(e.shiftKey||e.button!==0));
+   drag={...g,moving:multi,panning,
+     anchor:panning?anchor(view,g.x,g.y):null,pivot:panning?null:pivot(view),
      lastX:g.x,lastY:g.y,at:e.timeStamp,start:e.timeStamp,vx:0,vy:0,
      canTap:!multi&&!continuing&&e.button===0&&!e.shiftKey};
    if(!drag.canTap)previousTap=null;
  }
+ // The canvas handles its own taps and momentum. Suppress the browser's
+ // competing touch gesture so a tap on a control after a flick still lands.
+ cv.addEventListener('touchstart',e=>{
+   if(e.cancelable&&canExplore())e.preventDefault();
+ },{passive:false});
  cv.onpointerdown=e=>{
    if(!canExplore()||fingers.size>=2||e.button>2)return;
    take();stopScroll();
@@ -268,15 +263,13 @@ function createNavigation(){
    }
    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
    const g=gesture(),d=drag,dx=g.x-d.x,dy=g.y-d.y;
-   if(!d.moving&&Math.hypot(dx,dy)<(e.pointerType==='touch'?5:2))return;
+   if(!d.moving&&Math.hypot(dx,dy)<(e.pointerType==='touch'?2.5:1))return;
    locator.moved();
    d.moving=true;previousTap=null;
    if(d.panning){
      view=reframe(d.anchor,g.span?d.span/g.span:1,dx,dy);
-     if(g.span&&closeUp(view)!==closeUp(d.cam))mode(closeUp(view));
-     else if(g.span)mode(d.mode);
    }else{
-     view=orbit(d.cam,dx,dy);
+     view=orbit(view,d.pivot,g.x-d.lastX,g.y-d.lastY);
      const dt=max(1,e.timeStamp-d.at),weight=1-exp(-dt/38);
      d.vx=mix(d.vx,(g.x-d.lastX)/dt,weight);
      d.vy=mix(d.vy,(g.y-d.lastY)/dt,weight);
@@ -297,7 +290,7 @@ function createNavigation(){
        const speed=Math.hypot(d.vx,d.vy);
        if(speed>.23){
          const tail=min(42,min(cv.clientWidth,cv.clientHeight)*.07/speed);
-         animate(orbit(view,tail*d.vx,tail*d.vy),190);
+         flight={from:view.slice(),pivot:d.pivot,dx:tail*d.vx,dy:tail*d.vy,start:performance.now(),ms:150};
        }
      }
      return;
@@ -331,9 +324,7 @@ function createNavigation(){
      scroll={x:e.clientX,y:e.clientY,sum:0,anchor:anchor(view,e.clientX,e.clientY)};
    }
    scroll.sum=clamp(scroll.sum+dy,-6,6);
-   const next=reframe(scroll.anchor,exp(scroll.sum));
-   if(closeUp(next)!==closeUp(view))mode(closeUp(next));
-   view=next;
+   view=reframe(scroll.anchor,exp(scroll.sum));
    clearTimeout(scrollTimer);
    scrollTimer=setTimeout(()=>{stopScroll();requestDraw()},150);
    requestDraw();
@@ -344,6 +335,6 @@ function createNavigation(){
  $('#zoomOut').onclick=()=>zoom(1.6);
  $('#fit').onclick=fit;
  window.addEventListener('blur',cancel);
- window.addEventListener('resize',()=>{overview=null;cancel();sync()});
+ window.addEventListener('resize',()=>{cancel();sync()});
  return {cancel,sync,fit,zoom,focus,update,get moving(){return !!(fingers.size||flight||scroll)},get animating(){return !!flight},get orbiting(){return !!flight?.orbiting}};
 }
