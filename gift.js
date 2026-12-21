@@ -9,7 +9,7 @@ function roseModel(atlas,name,language){
    let worker;
    function fallback(){worker?.terminate();resolve(null)}
    try{
-     worker=new Worker('./grow.js?v=13');
+     worker=new Worker('./grow.js?v=15');
      worker.onerror=fallback;
      worker.onmessage=e=>{worker.terminate();resolve(e.data)};
      worker.postMessage({atlas,name,language});

@@ -178,9 +178,12 @@ function createRose(atlas,name='',language=1){
        if(j===Math.floor(rows*.5)+2||j===Math.floor(rows*.5)+1)selection.push([id,...at(u,v,1),u,v]);
       }
       const focus=style===1&&j===17&&i===Math.floor(n/2);
+      // Only the centered English line above بحبك shares its gold ink.
+      const gold=focus||(language===1&&style===1&&j===18&&id===0&&i===Math.floor(n/2));
       let [ax,ay,aw,ah,ar]=focus?leafGlyph:atlas[id];
       let seed=rand(),land=schedule(timingU,v,rand()),bright=.989+rand()*.022;
-      if(style===1&&!focus&&j>=15&&j<=19)bright=.68;
+      if(gold)bright=1;
+      else if(style===1&&j>=15&&j<=19)bright=.68;
       const fillX=(type>=0?.868:.914)-(ar<3?.04:0);
       const fillY=focus
         ? min(.90,max(.47,94*(right-left)*fillX/ar))
@@ -199,7 +202,7 @@ function createRose(atlas,name='',language=1){
              normals[id+d]=normals[id+4+d]=Math.round(nn[d]);
              verts[nv+d]=verts[nv+4+d]=a[d];
            }
-           if(focus){
+           if(gold){
              rgba[0]=1.32;rgba[1]=.95;rgba[2]=.53;
            }
            for(let d=0;d<3;d++)verts[nv+16+d]=rgba[d]*bright;

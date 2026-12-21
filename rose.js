@@ -733,20 +733,34 @@ function updateControls(){
  $('#wave').setAttribute('d',sound?'M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14':'m16.5 9.5 5 5m0-5-5 5');
  icon('sound',sound?'Mute':'Turn sound on');
 }
+let audioRequest=0,lastAdvance=0;
+function silence(){
+ sound=false;track.pause();scoreStop();updateControls();
+ refTime=performance.now()-t*1000;
+}
 function syncAudio(){
+ const request=++audioRequest;
  if(playing&&sound&&!scrubbing){
+   lastAdvance=performance.now();
    track.currentTime=t;
-   track.play().catch(e=>{
-     if(e.name!=='AbortError'&&sound&&playing&&!scrubbing){sound=false;updateControls()}
+   track.play().catch(()=>{
+     if(request===audioRequest&&sound&&playing&&!scrubbing)silence();
    });
  }else track.pause();
 }
-// Keep drawing when the music buffers. Rejoin the scene where it is now
-// instead of dragging the animation back to the interrupted audio position.
-track.addEventListener('playing',()=>{
- if(!sound||!playing||scrubbing||track.paused||track.seeking)return;
- if(t-track.currentTime>.12&&track.seekable.length&&track.seekable.end(track.seekable.length-1)>=t)track.currentTime=t;
-});
+// Hold the image during a seek, including a late unmute on mobile.
+// The audio clock drives both the camera and the light cues. A failed
+// download must not strand a visitor on a frozen frame.
+function playbackTime(now){
+ if(!sound)return max(t,(now-refTime)/1000);
+ const at=track.currentTime;
+ if(!track.paused&&!track.seeking&&track.readyState>=2&&at>t){
+   lastAdvance=now;
+   return at;
+ }
+ if(track.error||now-lastAdvance>4000)silence();
+ return t;
+}
 function play(go){
  if(go&&gift.cover)return;
  if(go){petals.stop();$('#tips').hidden=true}
@@ -846,14 +860,7 @@ function tick(now){
  const changed=heart.update(now),brush=petals.update(now),moved=navigation.update(now);
  const running=playing&&!scrubbing;
  if(running){
-   let clock=max(0,(now-refTime)/1000);
-   // Use the display timestamp between audio clock samples, including 120 Hz.
-   if(sound&&!track.paused&&!track.seeking&&track.readyState>=3){
-     const delta=track.currentTime-clock;
-     const adjust=delta<-.12?0:abs(delta)>.068?delta:delta*.12;
-     clock+=adjust;refTime-=adjust*1000;
-   }
-   t=min(dur,max(t,clock));
+   t=min(dur,playbackTime(now));
    if(t>=dur)finish();
  }
  rhythm=reduced?{beat:0,light:.3,swell:0}:scoreAt(heart.open?dur+heart.seconds:t);
@@ -871,7 +878,12 @@ function tick(now){
 }
 $('#toggle').onclick=()=>play(!playing);
 $('#restart').onclick=()=>{t=0;play(true)};
-$('#sound').onclick=()=>{sound=!sound;if(sound)scoreUnlock();else scoreStop();syncAudio();updateControls()};
+$('#sound').onclick=()=>{
+ sound=!sound;
+ if(sound)scoreUnlock();
+ else{scoreStop();refTime=performance.now()-t*1000}
+ syncAudio();updateControls();
+};
 track.onended=()=>{if(sound&&playing){finish();requestDraw()}};
 seek.oninput=()=>{locator.leave();navigation.cancel();t=+seek.value;refTime=performance.now()-t*1000;view=null;navigation.sync();if(!scrubbing)syncAudio();requestDraw()};
 let scrubPointer=null;
