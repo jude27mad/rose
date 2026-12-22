@@ -249,13 +249,24 @@ function createHeartScene(){
    pausedForDialog=false;
  }
  const list=$('#list'),find=$('#find'),input=$('#name');
+ // For a few minutes after a release, a browser can run this script in its
+ // saved copy of the previous page, which doesn't have this line.
+ const aside=$('#voice');
  const renderLanguages=setupLanguages(list,find,select);
  const results=()=>renderLanguages(pickingForName?draft:language);
  function pane(which){
    const edit=which==='edit',pick=which==='list';
    $('#dialogTitle').textContent=edit?'Personalize your rose':pick?'Choose a language':'Copy link';
    $('#choosePane').hidden=!pick;$('#nameForm').hidden=!edit;$('#copyPane').hidden=edit||pick;
-   if(edit)$('#pick span').textContent=phrases[draft][0];
+   if(edit){
+     const lang=phrases[draft][0];
+     $('#pick span').textContent=lang;
+     if(aside){
+       const voice=spokenAs[lang];
+       aside.textContent=voice?'This phrase is written '+voice+'.':'';
+       aside.hidden=!voice;
+     }
+   }
    if(pick){
      $('#destination').hidden=pickingForName;
      destination(!state.open);

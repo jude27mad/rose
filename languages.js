@@ -1,3 +1,10 @@
+// These phrases change with the speaker or the listener. The gift form says
+// which form the rose uses.
+const spokenAs = {
+  Hindi:'as a man speaking', Urdu:'as a man speaking', Punjabi:'as a man speaking', Hebrew:'as a man speaking',
+  Amharic:'to a woman', Hausa:'to a woman', Vietnamese:'as a man speaking to a woman'
+};
+
 // The English keys are also used in shared URLs. Keep the script and aliases
 // independent of the order and packing of the rose's lettering atlas.
 function setupLanguages(list, find, choose) {

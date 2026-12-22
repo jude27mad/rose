@@ -145,7 +145,7 @@ button svg{flex:none}
  #player{width:calc(100vw - 166px);max-width:440px;box-sizing:border-box;margin-left:calc(50% - 50vw + 18px)}
 }
 </style>
-<link rel="stylesheet" href="./gift.css?v=5">
+<link rel="stylesheet" href="./gift.css?v=16">
 <link rel="stylesheet" href="./languages.css?v=5">
 <link rel="stylesheet" href="./navigation.css?v=14">
 <link rel="stylesheet" href="./locator.css?v=10">
@@ -265,7 +265,8 @@ button svg{flex:none}
    <label for="name">Who’s it for?</label>
    <input id="name" maxlength="28" autocomplete="off" placeholder="Name or nickname" dir="auto">
    <div class="fieldLabel">Language</div>
-   <button type="button" id="pick"><span></span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+   <button type="button" id="pick" aria-describedby="voice"><span></span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+   <p id="voice" hidden></p>
    <label for="message">A personal note <span>(optional)</span></label>
    <textarea id="message" rows="3" maxlength="120" placeholder="A few words for the ending…" dir="auto"></textarea>
    <p>The name shapes the rose. Anyone with the link can read the name and note.</p>
@@ -299,7 +300,7 @@ function startupError(event){
 }
 window.addEventListener('error',startupError,true);
 </script>
-<script src="./languages.js?v=13"></script>
+<script src="./languages.js?v=16"></script>
 <script src="./score.js?v=16"></script>
 <script src="./letterform.js?v=5"></script>
 <script src="./bloom.js?v=15"></script>
