@@ -75,7 +75,7 @@ const scoreAt=(()=>{
 // The ending is scheduled on the audio thread, independent of animation
 // frame rate. Only a deliberate sound-on gesture should call scoreUnlock.
 const {scoreUnlock,scoreFinale,scoreStop}=(()=>{
-  let ctx,active;
+  let ctx,active,cue=0;
   function scoreUnlock(){
     try{
       const Audio=window.AudioContext||window.webkitAudioContext;
@@ -85,6 +85,7 @@ const {scoreUnlock,scoreFinale,scoreStop}=(()=>{
     }catch{/* The regular soundtrack still works without Web Audio. */}
   }
   function scoreStop(){
+    cue++;
     if(!active)return;
     const {bus,voices}=active;
     active=null;
@@ -94,7 +95,16 @@ const {scoreUnlock,scoreFinale,scoreStop}=(()=>{
     for(const voice of voices)voice.stop(time+.08);
   }
   function scoreFinale(){
-    if(!ctx||ctx.state!=='running')return;
+    if(!ctx)return;
+    if(ctx.state!=='running'){
+      // iPhones suspend Web Audio when the screen locks or the tab is hidden.
+      // Resume it, but skip music that would start behind the picture.
+      const turn=++cue,asked=performance.now();
+      ctx.resume().then(()=>{
+        if(turn===cue&&ctx.state==='running'&&performance.now()-asked<500)scoreFinale();
+      }).catch(()=>{});
+      return;
+    }
     scoreStop();
     const bus=ctx.createGain(),voices=new Set(),start=ctx.currentTime+.012,quarter=.69375;
     bus.connect(ctx.destination);

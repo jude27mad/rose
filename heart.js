@@ -97,6 +97,13 @@ function createHeartScene(){
    forming=false;finaleStart=0;scoreStop();gift.leave();card.hidden=true;
    transition(0);
  }
+ // The ending runs on the clock, so it would finish behind a hidden page. Play
+ // it again from the start for anyone who left before it was over.
+ document.addEventListener('visibilitychange',()=>{
+   if(document.hidden||target!==1||!(state.travelling||forming)||document.querySelector('dialog[open]'))return;
+   const playOn=resume;
+   reset();show(playOn);
+ });
  function transition(to){
    clearTimeout(noticeTimer);$('#notice').textContent='';
    start=performance.now();target=to;source=state.progress;

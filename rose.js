@@ -855,7 +855,7 @@ function finish(){
 }
 function tick(now){
  frame=0;
- if(!ready)return;
+ if(!ready||away)return;
  lastStamp=now;
  const changed=heart.update(now),brush=petals.update(now),moved=navigation.update(now);
  const running=playing&&!scrubbing;
@@ -898,15 +898,19 @@ function releaseScrub(e){
 window.addEventListener('pointerup',releaseScrub);
 window.addEventListener('pointercancel',releaseScrub);
 window.addEventListener('blur',releaseScrub);
-let interrupted=false;
+let interrupted=false,away=false;
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){
+ // Safari can run frames before this event. Drawing waits for it, or the
+ // ending would be over before heart.js could play it again.
+ away=document.hidden;
+ if(away){
    navigation.cancel();
    interrupted=playing;
    if(playing)play(false);
    releaseScrub();
    scoreStop();
  }else if(interrupted&&!heart.open&&!gift.cover){interrupted=false;play(true)}
+ requestDraw();
 });
 function basis(cam){
  const [x,y,z,f,a,e,r]=cam,c=cos(a),s=sin(a),n=sin(e),h=cos(e);

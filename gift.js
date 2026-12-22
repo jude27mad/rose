@@ -9,7 +9,7 @@ function roseModel(atlas,name,language){
    let worker;
    function fallback(){worker?.terminate();resolve(null)}
    try{
-     worker=new Worker('./grow.js?v=15');
+     worker=new Worker('./grow.js?v=16');
      worker.onerror=fallback;
      worker.onmessage=e=>{worker.terminate();resolve(e.data)};
      worker.postMessage({atlas,name,language});
@@ -21,6 +21,7 @@ function setupGifts(){
  const cover=$('#invitation'),open=$('#openGift'),quiet=$('#quiet'),preview=$('#preview'),
        letter=$('#letter'),ending=$('#ending'),skip=$('#skip'),tips=$('#tips');
  let preparing=false,showing=false,viewing=false,own=false,sequence=0;
+ let awake=null,rest=0;
  const state={
    get playing(){return showing},
    get cover(){return !cover.hidden},
@@ -57,11 +58,21 @@ function setupGifts(){
    paint.replace?.(model);
    requestDraw();begin();
  }
+ // A gift plays for half a minute without a touch. Many phones lock after 30
+ // seconds, just as the name forms. Keep the screen on for the gift and for
+ // half a minute with the note. Browsers without this still play the gift.
+ function stayAwake(on){
+   clearTimeout(rest);
+   awake?.then(lock=>lock?.release());
+   awake=on?navigator.wakeLock?.request('screen').catch(()=>{}):null;
+   if(on)rest=setTimeout(stayAwake,65000);
+ }
  function start(withSound){
    if(preparing)return;
    heart.reset();
    $('main').inert=false;
    viewing=showing=true;
+   stayAwake(true);
    sound=withSound;
    if(sound)scoreUnlock();
    cover.hidden=letter.hidden=ending.hidden=true;
@@ -116,7 +127,7 @@ function setupGifts(){
    }
  }
  function leave(){
-   showing=viewing=false;
+   showing=viewing=false;stayAwake(false);
    $('#wallpaper').hidden=false;
    skip.hidden=letter.hidden=ending.hidden=true;
    document.body.classList.remove('cinema');
@@ -138,6 +149,8 @@ function setupGifts(){
  $('#editPreview').onclick=()=>heart.edit();
  $('#copyPreview').onclick=()=>heart.copy();
  cv.addEventListener('pointerup',()=>{if(showing&&!heart.open)skip.hidden=!skip.hidden});
+ // Hiding the page releases the screen.
+ document.addEventListener('visibilitychange',()=>{if(showing&&!document.hidden)stayAwake(true)});
  $('#save').onclick=$('#wallpaper').onclick=async()=>{
    if(!ready||document.querySelector('dialog[open]'))return;
    const resume=playing;
