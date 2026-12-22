@@ -17,7 +17,10 @@ header{gap:13px;padding-top:calc(env(safe-area-inset-top) + clamp(20px,4.6vh,44p
 #chooser textarea::placeholder,#chooser label span{color:#ac979d}
 #chooser p{margin:13px 0 18px}
 #chooser #voice{margin:8px 0 0}
-#letter{position:fixed;left:50%;width:min(84vw,460px);text-align:center;transform:translateX(-50%);font:italic clamp(16px,2.6vmin,22px)/1.34 Georgia,serif;color:#ffdfcc;text-wrap:balance;overflow-wrap:anywhere;white-space:pre-line;max-height:18vh;overflow:auto;user-select:text}
+.noteLabel{display:flex;align-items:baseline;justify-content:space-between}
+#noteCount{font-size:12px;font-variant-numeric:tabular-nums;color:#ceb6bf}
+#noteCount.over{color:#ffb199}
+#letter{position:fixed;left:50%;width:min(84vw,460px);text-align:center;transform:translateX(-50%);font:italic clamp(16px,2.6vmin,22px)/1.34 Georgia,serif;color:#ffdfcc;text-wrap:balance;overflow-wrap:anywhere;white-space:pre-line;unicode-bidi:plaintext;max-height:18vh;overflow:auto;user-select:text}
 #invitation{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse 46vmin 52vmin at 50% 40%,#38101d7a,#03010300),#030103;z-index:5;text-align:center}
 #invitation .cover{display:grid;place-items:center;position:relative;margin-bottom:3vh}
 .seal{width:clamp(130px,23vh,224px);max-width:55vw;overflow:visible;filter:drop-shadow(0 0 8px #ff715964)}

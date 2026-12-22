@@ -41,12 +41,17 @@ function heartTargets(count){
 function createHeartScene(){
  const hash=new URLSearchParams(location.hash.slice(1));
  const clean=(s,n=28)=>Array.from((s||'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,n).join('');
+ // Keep the line breaks in a note. Blank lines go, since space is short under
+ // the heart.
+ const noteLimit=120;
+ const tidy=s=>(s||'').split(/[\r\n]+/).map(line=>clean(line.replace(/\s+/gu,' '),Infinity)).filter(Boolean).join('\n');
+ const fitNote=s=>Array.from(tidy(s)).slice(0,noteLimit).join('').trim();
  const shared=phrases.findIndex(([lang])=>lang===hash.get('lang'));
  let language=shared>=0?shared:1,name=clean(hash.get('to')),automatic=shared>=0;
- let note=clean((hash.get('note')||'').replace(/\s+/gu,' '),120),finaleStart=0,forming=false;
+ let note=fitNote(hash.get('note')),finaleStart=0,forming=false;
  const giftLink=!!name||!!note||hash.get('gift')==='1';
  let start=0,source=0,target=0,span=0,resume=false,finishTime=0,pausedForDialog=false;
- let pickingForName=false,draft=language,noticeTimer,findAfterHeart=false,findInRose=true;
+ let pickingForName=false,draft=language,noticeTimer,findAfterHeart=false,findInRose=true,received=giftLink;
  const findButton=$('#findOnRose');
  const bar=$('#heartBar'),actions=$('#actions'),player=$('#player'),chooser=$('#chooser');
  const reveal=$('#reveal'),dedication=$('#dedication'),inscription=$('#inscription');
@@ -248,10 +253,10 @@ function createHeartScene(){
    }
    pausedForDialog=false;
  }
- const list=$('#list'),find=$('#find'),input=$('#name');
+ const list=$('#list'),find=$('#find'),input=$('#name'),message=$('#message');
  // For a few minutes after a release, a browser can run this script in its
- // saved copy of the previous page, which doesn't have this line.
- const aside=$('#voice');
+ // saved copy of the previous page, which has neither of these.
+ const aside=$('#voice'),counter=$('#noteCount');
  const renderLanguages=setupLanguages(list,find,select);
  const results=()=>renderLanguages(pickingForName?draft:language);
  function pane(which){
@@ -303,15 +308,27 @@ function createHeartScene(){
  $('#goBack').onclick=hide;
  $('#prevLang').onclick=()=>cycle(-1);
  $('#nextLang').onclick=()=>cycle(1);
- function edit(){
+ // Let a long note stay in the box, so nothing is lost before it is shortened.
+ function count(){
+   if(!counter)return;
+   const used=Array.from(tidy(message.value)).length,over=used-noteLimit;
+   counter.textContent=used?used+'/'+noteLimit:'';
+   counter.classList.toggle('over',over>0);
+   message.setCustomValidity(over>0?'Shorten the note by '+over+(over>1?' characters.':' character.'):'');
+ }
+ message.oninput=count;
+ function edit(blank=false){
    if(!ready||gift.pending)return;
-   draft=language;input.value=name;$('#message').value=note;
+   draft=language;input.value=blank?'':name;message.value=blank?'':note;count();
    pickingForName=true;pane('edit');
  }
- $('#personalize').onclick=$('#makeGift').onclick=edit;
+ $('#personalize').onclick=()=>edit();
+ // Someone answering a gift shouldn't start with the words written to them.
+ $('#makeGift').onclick=()=>edit(received);
  $('#pick').onclick=()=>pane('list');
  $('#nameForm').onsubmit=e=>{
-   e.preventDefault();name=clean(input.value);language=draft;note=clean($('#message').value.replace(/\s+/gu,' '),120);
+   e.preventDefault();name=clean(input.value);language=draft;note=fitNote(message.value);
+   received=false;
    closeSheet(false);pausedForDialog=false;locator.leave();reset();resize();
    gift.load().catch(()=>{fail('Could not create this rose. Reload to try again.')});
  };

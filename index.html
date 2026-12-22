@@ -267,8 +267,8 @@ button svg{flex:none}
    <div class="fieldLabel">Language</div>
    <button type="button" id="pick" aria-describedby="voice"><span></span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
    <p id="voice" hidden></p>
-   <label for="message">A personal note <span>(optional)</span></label>
-   <textarea id="message" rows="3" maxlength="120" placeholder="A few words for the ending…" dir="auto"></textarea>
+   <div class="noteLabel"><label for="message">A personal note <span>(optional)</span></label><span id="noteCount"></span></div>
+   <textarea id="message" rows="3" placeholder="A few words for the ending…" dir="auto" aria-describedby="noteCount"></textarea>
    <p>The name shapes the rose. Anyone with the link can read the name and note.</p>
    <button class="apply" type="submit">Preview gift</button>
   </form>

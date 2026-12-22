@@ -112,7 +112,6 @@ function setupGifts(){
      const limit=$('footer').getBoundingClientRect().top-center-row.offsetHeight*.5-9;
      row.style.top=(limit>=r+min(18,r*.08)?min(r*1.205,limit):max(.38*r,.19*r+25))+'px';
    }
-   letter.textContent=heart.note;
    letter.hidden=!heart.note||!heart.ready||showing||heart.morph>0;
    if(!letter.hidden){
      const bottom=innerHeight*.5+(1.12-heart.rise)*heart.radius;
@@ -121,9 +120,15 @@ function setupGifts(){
        max(1,2*(pin.left-innerWidth*.5-10))+'px':'';
      const available=max(38,$('footer').getBoundingClientRect().top-bottom-12);
      letter.style.top=bottom+'px';letter.style.maxHeight=available+'px';
-     let size=min(24,max(16,min(innerHeight,innerWidth)*.043));
-     letter.style.fontSize=size+'px';
-     while(letter.scrollHeight>available&&size>13)letter.style.fontSize=(--size)+'px';
+     // Run the lines together when there isn't room for them. Hiding the last
+     // one could hide who the note is from.
+     for(const words of [heart.note,heart.note.replace(/\n/g,' ')]){
+       letter.textContent=words;
+       let size=min(24,max(16,min(innerHeight,innerWidth)*.043));
+       letter.style.fontSize=size+'px';
+       while(letter.scrollHeight>available&&size>13)letter.style.fontSize=(--size)+'px';
+       if(letter.scrollHeight<=available)break;
+     }
    }
  }
  function leave(){
