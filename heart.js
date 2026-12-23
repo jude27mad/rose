@@ -299,7 +299,11 @@ function createHeartScene(){
  }
  $('#dismiss').onclick=dismiss;
  chooser.oncancel=e=>{e.preventDefault();dismiss()};
- chooser.onclick=e=>{if(e.target===chooser)dismiss()};
+ // Selecting text can end outside the sheet, and browsers report that as a
+ // click on the backdrop. Only a press that began there closes the sheet.
+ let pressedOutside=false;
+ chooser.onpointerdown=e=>{pressedOutside=e.target===chooser};
+ chooser.onclick=e=>{if(e.target===chooser&&pressedOutside)dismiss()};
  $('#allLang').onclick=$('#language').onclick=()=>{
    if(!ready||state.travelling||gift.pending)return;
    pickingForName=false;pane('list');
@@ -317,18 +321,24 @@ function createHeartScene(){
    message.setCustomValidity(over>0?'Shorten the note by '+over+(over>1?' characters.':' character.'):'');
  }
  message.oninput=count;
+ // What someone has typed stays in the form until they preview it, so closing
+ // it by accident loses nothing. Its language still follows the heart's.
+ let filled=[],unsaved=false,followed=language;
  function edit(blank=false){
    if(!ready||gift.pending)return;
-   draft=language;input.value=blank?'':name;message.value=blank?'':note;count();
+   if(!unsaved){input.value=blank?'':name;message.value=blank?'':note;filled=[input.value,message.value]}
+   if(followed!==language)draft=followed=language;
+   count();
    pickingForName=true;pane('edit');
  }
+ $('#nameForm').oninput=()=>{unsaved=input.value!==filled[0]||message.value!==filled[1]};
  $('#personalize').onclick=()=>edit();
  // Someone answering a gift shouldn't start with the words written to them.
  $('#makeGift').onclick=()=>edit(received);
  $('#pick').onclick=()=>pane('list');
  $('#nameForm').onsubmit=e=>{
    e.preventDefault();name=clean(input.value);language=draft;note=fitNote(message.value);
-   received=false;
+   received=unsaved=false;
    closeSheet(false);pausedForDialog=false;locator.leave();reset();resize();
    gift.load().catch(()=>{fail('Could not create this rose. Reload to try again.')});
  };
