@@ -983,6 +983,8 @@ async function init(){
  document.body.classList.remove('starting');
 
  if(gift.cover){gift.begin();return}
+ // Opened in a background tab, the film waits until someone looks.
+ if(document.hidden&&playing){interrupted=true;playing=false}
  play(playing);
  if(reduced&&heart.automatic)heart.show(false);
 }
