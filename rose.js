@@ -905,11 +905,15 @@ document.addEventListener('visibilitychange',()=>{
  away=document.hidden;
  if(away){
    navigation.cancel();
-   interrupted=playing;
-   if(playing)play(false);
+   // After quick switches, Safari can report the page hidden twice in a row.
+   // The film is already paused the second time, so don't forget it was playing.
+   if(playing){interrupted=true;play(false)}
    releaseScrub();
    scoreStop();
- }else if(interrupted&&!heart.open&&!gift.cover){interrupted=false;play(true)}
+ }else{
+   if(interrupted&&!heart.open&&!gift.cover)play(true);
+   interrupted=false;
+ }
  requestDraw();
 });
 function basis(cam){
