@@ -219,15 +219,21 @@ function createHeartScene(){
    const measured=pen.measureText(dedication.textContent).width;
    dedication.style.fontSize=label*min(1,.88*r/max(measured,1))+'px';
  }
+ // The gift form's language goes wherever the heart's goes. One picked in the
+ // form lasts until then.
+ function setLanguage(id){
+   if(id!==language)draft=id;
+   language=id;
+ }
  function cycle(diff){
    if(!state.ready||gift.playing)return;
-   language=(language+diff+phrases.length)%phrases.length;
+   setLanguage((language+diff+phrases.length)%phrases.length);
    say();
    if(!reduced&&inscription.animate)inscription.animate([{opacity:.08,filter:'blur(5px)'},{opacity:1,filter:'blur(0)'}],{duration:310});
  }
  function locate(id){
    if(!ready||state.travelling||gift.playing)return;
-   language=id;automatic=false;resume=false;
+   setLanguage(id);automatic=false;resume=false;
    if(state.open){
      findAfterHeart=true;t=dur;view=null;hide();
    }else locator.start(id);
@@ -242,7 +248,7 @@ function createHeartScene(){
  $('#inHeart').onclick=()=>destination(false);
  function select(id){
    if(pickingForName){draft=id;pane('edit');return}
-   language=id;
+   setLanguage(id);
    closeSheet(false);
    if(findInRose){
      locate(id);
@@ -322,12 +328,11 @@ function createHeartScene(){
  }
  message.oninput=count;
  // What someone has typed stays in the form until they preview it, so closing
- // it by accident loses nothing. Its language still follows the heart's.
- let filled=[],unsaved=false,followed=language;
+ // it by accident loses nothing.
+ let filled=[],unsaved=false;
  function edit(blank=false){
    if(!ready||gift.pending)return;
    if(!unsaved){input.value=blank?'':name;message.value=blank?'':note;filled=[input.value,message.value]}
-   if(followed!==language)draft=followed=language;
    count();
    pickingForName=true;pane('edit');
  }
