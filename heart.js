@@ -219,21 +219,15 @@ function createHeartScene(){
    const measured=pen.measureText(dedication.textContent).width;
    dedication.style.fontSize=label*min(1,.88*r/max(measured,1))+'px';
  }
- // The gift form's language goes wherever the heart's goes. One picked in the
- // form lasts until then.
- function setLanguage(id){
-   if(id!==language)draft=id;
-   language=id;
- }
  function cycle(diff){
    if(!state.ready||gift.playing)return;
-   setLanguage((language+diff+phrases.length)%phrases.length);
+   language=(language+diff+phrases.length)%phrases.length;
    say();
    if(!reduced&&inscription.animate)inscription.animate([{opacity:.08,filter:'blur(5px)'},{opacity:1,filter:'blur(0)'}],{duration:310});
  }
  function locate(id){
    if(!ready||state.travelling||gift.playing)return;
-   setLanguage(id);automatic=false;resume=false;
+   language=id;automatic=false;resume=false;
    if(state.open){
      findAfterHeart=true;t=dur;view=null;hide();
    }else locator.start(id);
@@ -247,8 +241,8 @@ function createHeartScene(){
  $('#inRose').onclick=()=>destination(true);
  $('#inHeart').onclick=()=>destination(false);
  function select(id){
-   if(pickingForName){draft=id;pane('edit');return}
-   setLanguage(id);
+   if(pickingForName){draft=id;picked=true;pane('edit');return}
+   language=id;
    closeSheet(false);
    if(findInRose){
      locate(id);
@@ -307,8 +301,9 @@ function createHeartScene(){
  chooser.oncancel=e=>{e.preventDefault();dismiss()};
  // Selecting text can end outside the sheet, and browsers report that as a
  // click on the backdrop. Only a press that began there closes the sheet.
+ // WebKit skips pointerdown for the press after a text drag, so ask the mouse.
  let pressedOutside=false;
- chooser.onpointerdown=e=>{pressedOutside=e.target===chooser};
+ chooser.onmousedown=e=>{pressedOutside=e.target===chooser};
  chooser.onclick=e=>{if(e.target===chooser&&pressedOutside)dismiss()};
  $('#allLang').onclick=$('#language').onclick=()=>{
    if(!ready||state.travelling||gift.pending)return;
@@ -327,12 +322,18 @@ function createHeartScene(){
    message.setCustomValidity(over>0?'Shorten the note by '+over+(over>1?' characters.':' character.'):'');
  }
  message.oninput=count;
- // What someone has typed stays in the form until they preview it, so closing
- // it by accident loses nothing.
- let filled=[],unsaved=false;
+ // An unfinished gift stays in the form until it is previewed, so closing the
+ // form by accident loses nothing: what was typed, and a language picked for
+ // it. With nothing typed the form starts afresh. So does an answer to a gift,
+ // which never starts from a change begun to the words that were sent.
+ let filled=[],unsaved=false,picked=false,answer=false;
  function edit(blank=false){
    if(!ready||gift.pending)return;
-   if(!unsaved){input.value=blank?'':name;message.value=blank?'':note;filled=[input.value,message.value]}
+   if(!unsaved||blank&&!answer){
+     input.value=blank?'':name;message.value=blank?'':note;
+     filled=[input.value,message.value];unsaved=picked=false;answer=blank;
+   }
+   if(!picked)draft=language;
    count();
    pickingForName=true;pane('edit');
  }
